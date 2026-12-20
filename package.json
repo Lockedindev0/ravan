@@ -1,0 +1,71 @@
+{
+  "name": "ravan",
+  "version": "1.0.0",
+  "description": "100% local, zero-API-key, zero-dependency Persian (Farsi) speech, pronunciation, and narration Agent Skill, CLI, and MCP server for GPT, Claude, Gemini, Grok, Meta Muse, Cursor, and any AI agent.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "persian",
+    "farsi",
+    "tts",
+    "voiceover",
+    "narration",
+    "diacritics",
+    "ezafe",
+    "speech",
+    "agent-skill",
+    "chatgpt",
+    "claude",
+    "gemini",
+    "grok",
+    "meta-muse",
+    "cursor",
+    "mcp",
+    "offline"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./tts": {
+      "types": "./dist/tts/index.d.ts",
+      "import": "./dist/tts/index.js"
+    },
+    "./prompts": {
+      "types": "./dist/prompts.d.ts",
+      "import": "./dist/prompts.js"
+    }
+  },
+  "bin": {
+    "ravan": "./dist/cli.js",
+    "ravan-mcp": "./dist/mcp/server.js"
+  },
+  "files": [
+    "SKILL.md",
+    "dist",
+    "prompts",
+    "integrations",
+    "README.md",
+    "README.fa.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:tests": "tsc -p tsconfig.test.json",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "test": "npm run build:tests && node --test dist-tests/tests/*.test.js",
+    "cli": "node dist/cli.js",
+    "mcp": "node dist/mcp/server.js"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}
