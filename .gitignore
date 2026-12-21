@@ -4,6 +4,8 @@ node_modules/
 # Build & test outputs
 dist/
 dist-tests/
+playground/core/
+playground/data/
 coverage/
 *.tsbuildinfo
 

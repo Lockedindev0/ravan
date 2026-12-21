@@ -1,0 +1,65 @@
+name: Wrong Pronunciation / TTS Issue
+description: Report a Persian homograph, number, date, unit, or English term that was pronounced or expanded incorrectly
+title: "[pronunciation]: "
+labels: ["pronunciation", "eval-candidate"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report any Persian text where Ravan's deterministic preprocessor or narration prompt produced an unnatural or wrong pronunciation.
+        Reports from this template can be converted directly into a regression case in `evals/cases.json` or an entry in `glossaries/*.json`.
+  - type: textarea
+    id: input
+    attributes:
+      label: Raw Input Text
+      description: Paste the exact input text fed into Ravan.
+      placeholder: "در تاریخ 1405/09/29 هزینه API حدود 15% کاهش یافت."
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Output
+      description: Paste what Ravan currently outputs (or what the TTS engine mispronounced).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Spoken Persian Output
+      description: Write how a native Persian speaker should read it (include diacritics or Ezafe kasra where helpful).
+      placeholder: "در تاریخ بیست و نهم آذرِ هزار و چهارصد و پنج، هزینهٔ اِی‌پی‌آی حدود پانزده درصد کاهش یافت."
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Narration Mode
+      options:
+        - casual
+        - pro
+        - conversational
+        - storytelling
+        - educational
+        - commercial
+        - news
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Issue Type
+      options:
+        - English term / acronym phonetics (glossary)
+        - Numbers / dates / units / currencies / phone numbers
+        - Homograph diacritics (agent prompt)
+        - Ezafe (ـِ) cadence (agent prompt)
+        - ZWNJ or Arabic character normalization
+        - Breath pause / chunking / output profile
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: Target Voice / Agent Platform (optional)
+      placeholder: "Meta Muse / ChatGPT / Claude / ElevenLabs / OpenAI / Gemini / HeyGen"
