@@ -72,7 +72,7 @@
     "build:playground": "node scripts/build-playground.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "bench": "npm run build && node dist/bench.js --write",
-    "test": "npm run build && npm run build:playground && npm run build:tests && node --test dist-tests/tests/*.test.js",
+    "test": "npm run build && npm run build:playground && npm run build:tests && node scripts/run-tests.mjs",
     "cli": "node dist/cli.js",
     "mcp": "node dist/mcp/server.js"
   },
