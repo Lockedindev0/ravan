@@ -39,7 +39,7 @@ describe("Ravan skill prompts and SKILL.md verification", () => {
   });
 
   it("verifies every After example in SKILL.md passes checkPersianTtsQuality", () => {
-    const skillText = readFileSync(join(pkgRoot, "SKILL.md"), "utf8");
+    const skillText = readFileSync(join(pkgRoot, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
     assert.ok(skillText.startsWith("---\nname: ravan-persian-tts\n"));
 
     const afterMatches = [...skillText.matchAll(/^- After:\s*`([^`]+)`$/gm)];
