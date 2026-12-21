@@ -119,7 +119,7 @@ Before passing your final Persian script to the host voice or video generator, r
   2. Call `check_persian_tts_quality(text)` to verify `ready: true` and `score: 100`.
 - **Via Ravan CLI** (local shell, zero network):
   ```bash
-  npx ravan --file draft.txt --output voiceover.txt
-  npx ravan --glossary glossary.json --file draft.txt
-  npx ravan check --strict --file voiceover.txt
+  npx -y github:Lockedindev0/ravan --file draft.txt --output voiceover.txt
+  npx -y github:Lockedindev0/ravan --pack tech --glossary glossary.json --file draft.txt
+  npx -y github:Lockedindev0/ravan check --strict --file voiceover.txt
   ```

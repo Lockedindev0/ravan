@@ -1,9 +1,17 @@
 {
   "name": "ravan",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "100% local, zero-API-key, zero-dependency Persian (Farsi) speech, pronunciation, and narration Agent Skill, CLI, and MCP server for GPT, Claude, Gemini, Grok, Meta Muse, Cursor, and any AI agent.",
   "type": "module",
   "license": "MIT",
+  "homepage": "https://github.com/Lockedindev0/ravan#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lockedindev0/ravan.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Lockedindev0/ravan/issues"
+  },
   "keywords": [
     "persian",
     "farsi",
@@ -50,16 +58,21 @@
     "SKILL.md",
     "dist",
     "prompts",
+    "glossaries",
     "integrations",
     "README.md",
     "README.fa.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
+    "prepare": "npm run build",
     "build": "tsc -p tsconfig.json",
     "build:tests": "tsc -p tsconfig.test.json",
+    "build:playground": "node scripts/build-playground.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "test": "npm run build:tests && node --test dist-tests/tests/*.test.js",
+    "bench": "npm run build && node dist/bench.js --write",
+    "test": "npm run build && npm run build:playground && npm run build:tests && node --test dist-tests/tests/*.test.js",
     "cli": "node dist/cli.js",
     "mcp": "node dist/mcp/server.js"
   },

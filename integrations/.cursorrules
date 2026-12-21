@@ -22,4 +22,4 @@ Whenever writing or preparing Persian (Farsi) narration or voiceover scripts in 
 4. Clean Prosody & Local Verification
    - Strip Markdown (`**`, `#`, `` ` ``), URLs, emojis, hashtags, parentheses, and colons.
    - Use standard Persian `ی`, `ک`, `ه` (never Arabic `ي`, `ك`, `ة`) and preserve ZWNJ (`\u200c`).
-   - Optionally run local `npx ravan` and `npx ravan check --strict` (or the `ravan` MCP tools `prepare_persian_tts` and `check_persian_tts_quality`) — 100% local, zero API calls.
+   - Optionally run local `npx -y github:Lockedindev0/ravan` and `npx -y github:Lockedindev0/ravan check --strict` (or the `ravan` MCP tools `prepare_persian_tts` and `check_persian_tts_quality`) — 100% local, zero API calls.

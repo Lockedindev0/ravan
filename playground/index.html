@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ravan Playground — Persian Speech &amp; TTS Preprocessor</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1 id="title">روان — پیش‌پردازشگر محلی نریشن فارسی</h1>
+      <p id="subtitle">صددرصد محلی در مرورگر شما. هیچ متنی از دستگاه خارج نمی‌شود.</p>
+    </div>
+    <div class="topbar-actions">
+      <span class="badge" id="privacy-badge">Local Only / Zero Network</span>
+      <button type="button" id="lang-toggle" class="btn btn-secondary">English</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="controls-bar" aria-label="Configuration">
+      <div class="control-group">
+        <label for="profile-select" id="label-profile">قالب خروجی (Profile)</label>
+        <select id="profile-select">
+          <option value="plain">Plain Text (متن خالص)</option>
+          <option value="ssml">W3C SSML (&lt;speak&gt;)</option>
+          <option value="elevenlabs">ElevenLabs (&lt;break&gt;)</option>
+          <option value="gemini">Gemini (&lt;=1800 chars)</option>
+          <option value="openai">OpenAI (&lt;=4096 chars)</option>
+          <option value="heygen">HeyGen (&lt;=1500 chars)</option>
+          <option value="muse">Meta Muse (&lt;=1200 chars)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="mode-select" id="label-mode">سبک پرامپت ایجنت (Mode)</label>
+        <select id="mode-select">
+          <option value="casual">casual — ریلز و ویدیو کوتاه</option>
+          <option value="pro">pro — مستند و توضیحی</option>
+          <option value="conversational">conversational — پادکست و گفت‌وگو</option>
+          <option value="storytelling">storytelling — داستان و کتاب صوتی</option>
+          <option value="educational">educational — آموزشی و فنی</option>
+          <option value="commercial">commercial — تبلیغاتی و پرومو</option>
+          <option value="news">news — خبری</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="max-chars" id="label-maxchars">سقف کاراکتر هر بخش (Max Chars)</label>
+        <input id="max-chars" type="number" min="0" step="50" value="0" placeholder="0 = default" />
+      </div>
+
+      <div class="control-group packs-group">
+        <span class="group-label" id="label-packs">بسته‌های تلفظ (Glossary Packs)</span>
+        <div class="pack-checkboxes" id="pack-checkboxes"></div>
+      </div>
+    </section>
+
+    <section class="examples-bar">
+      <span id="label-examples">نمونه‌های آماده:</span>
+      <button type="button" class="chip" data-example="reels" id="ex-reels">ریلز فناوری</button>
+      <button type="button" class="chip" data-example="doc" id="ex-doc">مستند + تاریخ و واحدها</button>
+      <button type="button" class="chip" data-example="promo" id="ex-promo">تبلیغاتی + تلفن و بازه</button>
+    </section>
+
+    <section class="workspace">
+      <div class="pane">
+        <div class="pane-header">
+          <h2 id="label-input">متن ورودی</h2>
+          <span class="meta" id="input-meta">0 کاراکتر</span>
+        </div>
+        <textarea id="input-text" dir="rtl" rows="10" spellcheck="false" placeholder="متن فارسی خود را اینجا بنویسید..."></textarea>
+        <div class="pane-footer">
+          <span id="input-score-pill" class="score-pill">امتیاز ورودی: --</span>
+          <button type="button" id="clear-btn" class="btn btn-ghost">پاک کردن</button>
+        </div>
+      </div>
+
+      <div class="pane">
+        <div class="pane-header">
+          <h2 id="label-output">خروجی آمادهٔ نریشن</h2>
+          <span class="meta" id="output-meta">0 کاراکتر | 0 بخش</span>
+        </div>
+        <textarea id="output-text" dir="rtl" rows="10" readonly></textarea>
+        <div class="pane-footer">
+          <span id="output-score-pill" class="score-pill">امتیاز خروجی: --</span>
+          <div class="btn-row">
+            <button type="button" id="copy-output-btn" class="btn btn-primary">کپی خروجی</button>
+            <button type="button" id="copy-prompt-btn" class="btn btn-secondary">کپی پرامپت ایجنت</button>
+            <button type="button" id="share-btn" class="btn btn-ghost">کپی لینک نمونه</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="boundary-note" id="boundary-note">
+      <strong>مرز ابزار قطعی و ایجنت هوش مصنوعی:</strong>
+      پیش‌پردازشگر محلی روان اعداد، تاریخ‌ها، واحدها، شماره تلفن، مخفف‌های انگلیسی، حروف عربی، نیم‌فاصله و مکث‌ها را به‌صورت قطعی اصلاح می‌کند. برای اعراب‌گذاریِ هم‌نویسه‌ها (مثل مُلک و مَلِک) و نشانه‌گذاری کسرهٔ اضافه (ـِ)، دکمهٔ «کپی پرامپت ایجنت» را بزنید و در ایجنت خود استفاده کنید.
+    </section>
+
+    <section class="panels-grid">
+      <div class="panel">
+        <h3 id="label-changes">تغییرات اعمال‌شده (Explain)</h3>
+        <div id="changes-list" class="list-box"></div>
+      </div>
+
+      <div class="panel">
+        <h3 id="label-issues">گزارش آمادگی ورودی (Readiness Audit)</h3>
+        <div id="issues-list" class="list-box"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
