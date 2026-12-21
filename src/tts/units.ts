@@ -1,17 +1,11 @@
 /**
- * Pure TypeScript converter for numeric units and measures into spoken Persian.
- * Supports metric lengths/masses/volumes, speeds, temperatures, digital storage,
- * time durations, frequencies, power, and display units in ASCII and Persian digits.
+ * Deterministic converter for numeric units and measures into spoken Persian.
  */
-
-import type { TtsChange } from "./types.js";
 
 const DIGIT_CLASS = "[0-9\\u06F0-\\u06F9\\u0660-\\u0669]";
 const NUM_PATTERN = `${DIGIT_CLASS}+(?:[,٬]${DIGIT_CLASS}{3})*(?:[\\.٫]${DIGIT_CLASS}+)?`;
 
-// Ordered longest-first so compound symbols (km/h, mAh, GHz, ms) win over single letters (m, g)
 const UNIT_ENTRIES: ReadonlyArray<readonly [string, string, boolean]> = [
-  // [unitLiteral, persianSpoken, caseSensitive]
   ["km/h", "کیلومتر بر ساعت", false],
   ["m/s", "متر بر ثانیه", false],
   ["°C", "درجهٔ سانتی‌گراد", false],
@@ -63,25 +57,12 @@ const COMPILED_UNIT_RULES = UNIT_ENTRIES.map(([symbol, spoken, caseSensitive]) =
 export function expandUnitsToPersian(
   text: string,
   numberToWords: (rawNumber: string) => string,
-  onChange?: (change: TtsChange) => void,
 ): string {
   let result = text;
-
   for (const rule of COMPILED_UNIT_RULES) {
-    result = result.replace(rule.regex, (fullMatch, numStr: string, _unit: string, offset: number) => {
-      const replacement = `${numberToWords(numStr)} ${rule.spoken}`;
-      if (onChange) {
-        onChange({
-          ruleId: "numbers.unit",
-          before: fullMatch,
-          after: replacement,
-          start: offset,
-          end: offset + fullMatch.length,
-        });
-      }
-      return replacement;
+    result = result.replace(rule.regex, (_fullMatch, numStr: string) => {
+      return `${numberToWords(numStr)} ${rule.spoken}`;
     });
   }
-
   return result;
 }

@@ -1,37 +1,33 @@
 ---
 name: ravan-persian-tts
-description: Transform any Persian (Farsi) text into a fluent, accurately pronounced narration script across GPT (ChatGPT / Codex), Claude (Claude Code), Gemini, Grok, Meta Muse / Muse 2, Cursor, and any AI model or agent. Adds strategic homograph diacritics, explicit Ezafe (ـِ) markers, spoken Persian numbers/dates/currencies, phonetic English acronyms, and natural breath pauses across seven narration modes — 100% locally with zero API keys.
+description: Rewrite Persian (Farsi) narration text the way people actually speak before sending it to any voice, TTS, or video tool. Applies spoken grammar, homograph diacritics (مُلک vs مَلِک), explicit Ezafe (ـِ), spoken Persian numbers/dates/percentages/currencies, phonetic English acronyms, breath pauses, and clean Persian script with ZWNJ across three modes (casual, pro, conversational).
 ---
 
-# Ravan (روان) — Persian Speech, Pronunciation & Narration Skill
+# Ravan (روان) — Persian Narration & Speech Skill
 
-Use this skill whenever generating, adapting, or verifying Persian (Farsi) narration scripts across GPT (ChatGPT / Codex), Claude (Claude Code), Gemini, Grok, Meta Muse / Muse 2, Cursor, or any other AI agent or speech engine.
+Use this skill whenever generating, adapting, or checking Persian (Farsi) narration text before sending it to any voice, TTS, or video tool.
 
-**How Ravan works (Zero API Keys):**
-You — the host AI agent — perform the spoken rewriting, homograph diacritization, and Ezafe placement using the rules below. If Ravan's local CLI or MCP server is installed, call its local deterministic tools afterward to guarantee zero raw digits, acronyms, Arabic letters, or breath-breaking clauses.
+**How Ravan works:**
+You — the host AI agent — perform the spoken rewriting, homograph diacritization, and Ezafe placement using the rules below. If this repository is cloned locally, you can optionally run its deterministic checker to confirm zero unexpanded numbers, raw English acronyms, Arabic letters, missing ZWNJs, or breath-breaking sentences.
 
 ---
 
 ## Step 1 — Pick a Narration Mode
 
-Select one of the seven modes based on the content format (default to `casual` for social video, `pro` for explainers/documentaries, `conversational` for podcasts):
+Select one of the three modes based on the format (default to `casual` for short video, `pro` for explainers/documentaries, `conversational` for podcasts):
 
 | Mode | Best For | Spoken Grammar & Pacing |
 | --- | --- | --- |
-| `casual` | Reels, Shorts, TikTok, Meta Muse / Muse 2, YouTube | Clean spoken Iranian Persian (`می‌شه`, `نمی‌تونی`, `رو`, `اون`, `اگه`), punchy 6–13 word sentences, immediate hook, zero cringe slang |
+| `casual` | Reels, Shorts, TikTok, YouTube clips | Clean spoken Iranian Persian (`می‌شه`, `نمی‌تونی`, `رو`, `اون`, `اگه`), punchy 6–13 word sentences, immediate hook, zero cringe slang |
 | `pro` | Documentaries, corporate explainers, keynotes | Crisp standard Persian (`است`, `می‌شود`, `نشان داد`), 10–16 word balanced sentences, zero archaic bureaucracy (`می‌باشد`, `می‌گردد`) |
 | `conversational` | Podcasts, host-style discussions, voice dialogues | Warm host cadence, natural spoken connectors (`راستی`, `البته`, `نکتهٔ جالبش اینه که`), relaxed breath rhythm |
-| `storytelling` | Stories, audiobooks, historical & cinema-style videos | Expressive narrative pacing, dramatic pauses, varied sentence length, vivid Ezafe phrasing |
-| `educational` | Tutorials, courses, lectures, technical explainers | Clear articulated steps (`قدمِ اول`, `قدمِ دوم`), one concept per sentence (8–14 words), crisp terminology phonetics |
-| `commercial` | Ads, product launches, app previews, promo spots | Tight opening hook (5–8 words), energetic 5–11 word sentences, concrete proof over empty hype |
-| `news` | Daily bulletins, tech/market reports, broadcast journalism | Crisp neutral register (`اعلام کرد`, `گزارش داد`), inverted-pyramid structure, firm sentence boundaries, zero exclamation marks |
 
 ---
 
 ## Step 2 — Add Strategic Homograph Diacritics & Explicit Ezafe (`ـِ`)
 
 ### 2.1 Disambiguate Persian Homographs
-Persian omits short vowels (`َ` fatha, `ِ` kasra, `ُ` damma), causing voice engines to misread homographs. Mark short vowels and `ّ` shadda ONLY where pronunciation is ambiguous:
+Persian omits short vowels (`َ` fatha, `ِ` kasra, `ُ` damma), causing voice tools to misread homographs. Mark short vowels and `ّ` shadda ONLY where pronunciation is ambiguous:
 
 | Word | Meaning A | Meaning B |
 | --- | --- | --- |
@@ -75,8 +71,7 @@ Never leave raw digits, symbols, or Latin acronyms in a script destined for spee
 
 ### English Tech & AI Phonetic Glossary
 - `AI` → `اِی‌آی` | `API` → `اِی‌پی‌آی` | `LLM` → `اِل‌اِل‌اِم` | `TTS` → `تی‌تی‌اِس`
-- `ChatGPT` → `چَت‌جی‌پی‌تی` | `Codex` → `کُدِکس` | `OpenAI` → `اُپِن‌اِی‌آی` | `Claude` → `کلود`
-- `Gemini` → `جِمینی` | `Grok` → `گراک` | `Meta Muse` → `مِتا میوز` | `Cursor` → `کِرسِر`
+- `ChatGPT` → `چَت‌جی‌پی‌تی` | `Codex` → `کُدِکس` | `Claude` → `کلود` | `Grok` → `گراک`
 - `UI/UX` → `یوآی و یوایکس` | `SaaS` → `سَس` | `GPU` → `جی‌پی‌یو` | `CPU` → `سی‌پی‌یو`
 - `GitHub` → `گیت‌هاب` | `Docker` → `داکر` | `Python` → `پایتون` | `TypeScript` → `تایپ‌اسکریپت`
 
@@ -92,7 +87,7 @@ Never leave raw digits, symbols, or Latin acronyms in a script destined for spee
 
 ### Before / After Examples
 
-**`casual` (Reels / Meta Muse / YouTube):**
+**`casual` (Reels / YouTube):**
 - Before: `در دنیای امروز ChatGPT و ابزارهای AI زمان طراحی UI/UX رو 40% کم کردن! https://example.com #AI`
 - After: `ابزارهایِ اِی‌آی مثلِ چَت‌جی‌پی‌تی، زمانِ طراحیِ یوآی و یوایکس رو چهل درصد کمتر کردن. اگه هنوز همه‌چی رو دستی می‌چینی، تو این ویدیو سه روشِ سریع رو بهت می‌گم.`
 
@@ -100,26 +95,17 @@ Never leave raw digits, symbols, or Latin acronyms in a script destined for spee
 - Before: `**گزارش 1405/09/29:** در این دور جدید، ملک دستور داد زمین‌های کشت در سراسر ملک آباد شوند تا برد نهایی 15% بیشتر شود.`
 - After: `در گزارشِ بیست و نهم آذرِ هزار و چهارصد و پنج، در این دَورِ جدید، مَلِک دستور داد زمین‌هایِ کِشت در سراسرِ مُلک آباد شوند. هدفِ این کار، پانزده درصد افزایش در بُردِ نهایی بود.`
 
-**`storytelling` (Audiobook / Narrative):**
-- Before: `در یک شب سرد سال 1380 مردی کنار در قدیمی ایستاده بود و مهر کوچکی در دست داشت که سر تمام آن سال‌ها در آن پنهان بود.`
-- After: `شبِ سردِ سالِ هزار و سیصد و هشتاد بود. مَردی کنارِ دَرِ قدیمی ایستاده بود، و مُهرِ کوچکی را در مُشتش فشار می‌داد. سِرِّ تمامِ آن سال‌ها، در همان یک نشانه پنهان بود.`
-
-**`news` (Broadcast Bulletin):**
-- Before: `**خبر فوری 1405/09/29:** هزینه پردازش GPU در سرویس‌های AI طی 3 ماه گذشته 20% افت کرد!`
-- After: `بر اساسِ گزارشِ بیست و نهم آذرِ هزار و چهارصد و پنج، هزینهٔ پردازشِ جی‌پی‌یو در سرویس‌هایِ اِی‌آی، طیِ سه ماهِ گذشته بیست درصد کاهش یافت.`
+**`conversational` (Podcast / Dialogue):**
+- Before: `بسیاری از تولیدکنندگان محتوا در سال 2026 از ابزارهای TTS برای ساخت پادکست با AI استفاده می‌کنند اما مشکل اصلی تلفظ غلط کلمات و نبود مکث طبیعی است.`
+- After: `تا حالا دقت کردی چرا بیشترِ صداهایِ فارسیِ اِی‌آی، هنوز یه کم رباتی به نظر می‌رسن؟ تو سالِ دو هزار و بیست و شش، ابزارهایِ تی‌تی‌اِس خیلی پیشرفت کردن، اما مشکلِ اصلی جایِ دیگه‌ست. وقتی متنِ فارسی، مکثِ طبیعی و نشونهٔ اضافه نداشته باشه، حتی بهترین صدایِ دنیا هم نمی‌تونه درست بخونتش.`
 
 ---
 
-## Step 5 — Optional Local Deterministic Verification (Zero API Keys)
+## Step 5 — Optional Local Verification
 
-Before passing your final Persian script to the host voice or video generator, run Ravan's local deterministic tools if available:
+If you have this repository cloned locally (Node.js >= 20, `npm install && npm run build`), you can deterministically clean and score any narration file offline:
 
-- **Via Ravan MCP server** (local stdio, zero network):
-  1. Call `prepare_persian_tts(text, options)` to deterministically expand any remaining numbers/dates/acronyms, strip visual artifacts, fix Arabic chars/ZWNJs, and shape breath pauses (preserving all your diacritics and Ezafe markers).
-  2. Call `check_persian_tts_quality(text)` to verify `ready: true` and `score: 100`.
-- **Via Ravan CLI** (local shell, zero network):
-  ```bash
-  npx -y github:Lockedindev0/ravan --file draft.txt --output voiceover.txt
-  npx -y github:Lockedindev0/ravan --pack tech --glossary glossary.json --file draft.txt
-  npx -y github:Lockedindev0/ravan check --strict --file voiceover.txt
-  ```
+```bash
+node dist/cli.js prepare --file draft.txt --output voiceover.txt
+node dist/cli.js check --file voiceover.txt
+```

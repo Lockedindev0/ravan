@@ -2,22 +2,13 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const NARRATION_MODES = [
-  "casual",
-  "pro",
-  "conversational",
-  "storytelling",
-  "educational",
-  "commercial",
-  "news",
-] as const;
+export const NARRATION_MODES = ["casual", "pro", "conversational"] as const;
 
 export type NarrationMode = (typeof NARRATION_MODES)[number];
 
 export interface AssembleTtsPromptOptions {
   /**
-   * Optional narration mode preset
-   * ("casual" | "pro" | "conversational" | "storytelling" | "educational" | "commercial" | "news").
+   * Optional narration mode preset ("casual" | "pro" | "conversational").
    */
   mode?: string;
   /**
@@ -71,9 +62,8 @@ export function isValidMode(name: string, promptsDir?: string): boolean {
 }
 
 /**
- * Loads prompts/core.md (Persian Speech & Pronunciation Master Prompt),
- * optionally composes a narration mode preset (casual, pro, conversational),
- * and appends custom user/project pronunciation rules.
+ * Loads prompts/core.md and optionally composes a narration mode preset
+ * (casual, pro, or conversational) plus custom pronunciation rules.
  */
 export function assembleTtsPrompt(options: AssembleTtsPromptOptions = {}): string {
   const promptsDir = resolvePromptsDir(options.promptsDir);
@@ -106,8 +96,6 @@ export function assembleTtsPrompt(options: AssembleTtsPromptOptions = {}): strin
     sections.push(
       [
         "# Custom Pronunciation & Project Rules",
-        "",
-        "Apply the following custom pronunciation or brand directives alongside the rules above while preserving Persian orthographic and phonetic accuracy.",
         "",
         options.customRules.trim(),
       ].join("\n"),
