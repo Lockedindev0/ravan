@@ -1,14 +1,12 @@
 /**
- * Extensible English-to-Persian phonetic glossary for AI, engineering,
- * and brand terminology in Persian TTS narration.
+ * Pure, browser-safe English-to-Persian phonetic glossary for AI, engineering,
+ * creator, and brand terminology in Persian TTS narration.
  */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import type { TtsGlossary } from "./types.js";
+import type { TtsChange, TtsGlossary } from "./types.js";
 
 export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
-  // AI, LLMs, and Voice/Video platforms
+  // AI, LLMs, and agent platforms
   "Meta Muse": "مِتا میوز",
   "Muse 2": "میوزِ دو",
   "OpenAI": "اُپِن‌اِی‌آی",
@@ -30,6 +28,12 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "DeepSeek": "دیپ‌سیک",
   "Perplexity": "پِرپلِکسیتی",
   "Runway": "ران‌وِی",
+  "Hugging Face": "هاگینگ فِیس",
+  "LangChain": "لَنگ‌چِین",
+  "PyTorch": "پای‌تورچ",
+  "TensorFlow": "تِنسورفلو",
+  "Ollama": "اُلاما",
+  "vLLM": "وی‌اِل‌اِل‌اِم",
   "LLMs": "اِل‌اِل‌اِم‌ها",
   "LLM": "اِل‌اِل‌اِم",
   "AI": "اِی‌آی",
@@ -48,7 +52,7 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "VRAM": "وی‌رَم",
   "RAM": "رَم",
 
-  // Software engineering, web, cloud, and protocols
+  // Software engineering, cloud, web, and protocols
   "UI/UX": "یوآی و یوایکس",
   "UX/UI": "یوایکس و یوآی",
   "CI/CD": "سی‌آی سی‌دی",
@@ -67,9 +71,26 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "Git": "گیت",
   "Cursor": "کِرسِر",
   "DevOps": "دِوآپس",
+  "PostgreSQL": "پُست‌گرِس",
+  "MongoDB": "مانگو‌دی‌بی",
+  "Redis": "رِدیس",
+  "Supabase": "سوپابیس",
+  "Cloudflare": "کلادفلِر",
+  "Vercel": "وِرسِل",
+  "Nginx": "اِنجین‌ایکس",
+  "Stripe": "اِسترایپ",
+  "Figma": "فیگما",
+  "Notion": "نوشِن",
+  "Slack": "اِسلَک",
+  "Discord": "دیسکورد",
   "GraphQL": "گِرَف‌کیواِل",
   "NoSQL": "نواِس‌کیواِل",
   "SQL": "اِس‌کیواِل",
+  "WebSocket": "وِب‌ساکِت",
+  "gRPC": "جی‌آرپی‌سی",
+  "JSON-RPC": "جِیسون آرپی‌سی",
+  "OAuth": "اُآث",
+  "JWT": "جِی‌دَبیلیوتی",
   "APIs": "اِی‌پی‌آی‌ها",
   "API": "اِی‌پی‌آی",
   "SDK": "اِس‌دی‌کِی",
@@ -94,12 +115,20 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "MP3": "اِم‌پی‌تری",
   "MP4": "اِم‌پی‌فور",
   "WAV": "وِیو",
+  "SSML": "اِس‌اِس‌اِم‌اِل",
   "SEO": "سئو",
   "KPI": "کِی‌پی‌آی",
   "ROI": "آراُآی",
+  "CTA": "سی‌تی‌اِی",
+  "CTR": "سی‌تی‌آر",
+  "CPM": "سی‌پی‌اِم",
+  "RPM": "آرپی‌اِم",
+  "CRM": "سی‌آراِم",
+  "ERP": "ای‌آرپی",
   "MVP": "اِم‌وی‌پی",
   "B2B": "بی‌توبی",
   "B2C": "بی‌توسی",
+  "Web3": "وِب تری",
   "VR": "وی‌آر",
   "AR": "اِی‌آر",
   "IoT": "آی‌اُ‌تی",
@@ -119,13 +148,18 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "GCP": "جی‌سی‌پی",
   "Azure": "آژور",
 
-  // Social & content platforms
+  // Media, design, and creator platforms
+  "After Effects": "اَفتِر اِفِکتس",
+  "Premiere": "پریمیِر",
+  "Photoshop": "فتوشاپ",
+  "Blender": "بلِندِر",
   "YouTube": "یوتیوب",
   "Instagram": "اینستاگرام",
   "Telegram": "تلگرام",
   "LinkedIn": "لینکدین",
   "TikTok": "تیک‌تاک",
   "WhatsApp": "واتساپ",
+  "Spotify": "اِسپاتیفای",
   "Reels": "ریلز",
   "Shorts": "شورتس",
   "Podcast": "پادکست",
@@ -136,41 +170,14 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * Loads and validates a user-provided JSON phonetic glossary file.
- */
-export function loadGlossaryFile(filePath: string): TtsGlossary {
-  const resolved = resolve(filePath);
-  const raw = readFileSync(resolved, "utf8");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`Invalid JSON in glossary file "${resolved}": ${detail}`);
-  }
-
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`Glossary file "${resolved}" must contain a flat JSON object mapping terms to Persian phonetic strings.`);
-  }
-
-  const glossary: TtsGlossary = {};
-  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-    if (typeof value !== "string") {
-      throw new Error(`Invalid glossary entry for "${key}": expected a string phonetic value.`);
-    }
-    const trimmedKey = key.trim();
-    if (trimmedKey.length > 0) {
-      glossary[trimmedKey] = value.trim();
-    }
-  }
-  return glossary;
-}
-
-/**
  * Replaces English acronyms, tech terms, and brand names using the built-in
  * glossary merged with any custom user entries (custom entries take precedence).
  */
-export function applyPhoneticGlossary(text: string, customGlossary?: TtsGlossary): string {
+export function applyPhoneticGlossary(
+  text: string,
+  customGlossary?: TtsGlossary,
+  onChange?: (change: TtsChange) => void,
+): string {
   const merged = new Map<string, { term: string; phonetic: string }>();
 
   for (const [term, phonetic] of Object.entries(DEFAULT_PHONETIC_GLOSSARY)) {
@@ -186,21 +193,31 @@ export function applyPhoneticGlossary(text: string, customGlossary?: TtsGlossary
     }
   }
 
-  // Sort longest terms first so compound entries (UI/UX, ChatGPT, Meta Muse) win over substrings
   const entries = [...merged.values()].sort((a, b) => b.term.length - a.term.length);
   if (entries.length === 0) {
     return text;
   }
 
   const alternation = entries.map((e) => escapeRegExp(e.term)).join("|");
-  // Guard boundaries so terms never match inside larger Latin or Persian words
   const pattern = new RegExp(
     `(?<![A-Za-z0-9_\\u0621-\\u06CC])(${alternation})(?![A-Za-z0-9_\\u0621-\\u06CC])`,
     "gi",
   );
 
-  return text.replace(pattern, (matched) => {
+  return text.replace(pattern, (matched, _group: string, offset: number) => {
     const entry = merged.get(matched.toLowerCase());
-    return entry ? entry.phonetic : matched;
+    if (!entry) {
+      return matched;
+    }
+    if (onChange && matched !== entry.phonetic) {
+      onChange({
+        ruleId: "phonetics.glossary",
+        before: matched,
+        after: entry.phonetic,
+        start: offset,
+        end: offset + matched.length,
+      });
+    }
+    return entry.phonetic;
   });
 }

@@ -9,16 +9,101 @@ export type TtsNarrationMode =
   | "commercial"
   | "news";
 
+export const OUTPUT_PROFILES = [
+  "plain",
+  "ssml",
+  "elevenlabs",
+  "gemini",
+  "openai",
+  "heygen",
+  "muse",
+] as const;
+
+export type OutputProfile = (typeof OUTPUT_PROFILES)[number];
+
+export type TtsRuleId =
+  | "visual.strip"
+  | "phonetics.glossary"
+  | "numbers.date-range"
+  | "numbers.date"
+  | "numbers.phone"
+  | "numbers.24-7"
+  | "numbers.time"
+  | "numbers.ratio"
+  | "numbers.currency"
+  | "numbers.percent"
+  | "numbers.unit"
+  | "numbers.fraction"
+  | "numbers.ordinal"
+  | "numbers.decimal"
+  | "numbers.integer"
+  | "normalizer.text"
+  | "prosody.shape"
+  | "profile.format";
+
+export interface TtsChange {
+  ruleId: string;
+  before: string;
+  after: string;
+  start: number;
+  end: number;
+}
+
 export interface TtsPrepareOptions {
   /**
    * Custom English/symbol-to-Persian phonetic mappings merged over the built-in glossary.
    */
   glossary?: TtsGlossary;
   /**
-   * Convert integers, decimals, percentages, currencies, times, and dates into spoken Persian words.
+   * Target downstream output format profile.
+   * Default: "plain"
+   */
+  profile?: OutputProfile;
+  /**
+   * Optional maximum character length per narration chunk.
+   * When omitted, uses the selected profile's recommended limit (or no splitting for "plain").
+   */
+  maxChars?: number;
+  /**
+   * Optional list of specific rule IDs to disable (e.g. ["numbers.phone", "numbers.ratio"]).
+   */
+  disabledRules?: string[];
+  /**
+   * Convert integers, decimals, percentages, currencies, times, dates, units, fractions,
+   * ratios, ordinals, and phone numbers into spoken Persian words.
    * Default: true
    */
   expandNumbers?: boolean;
+  /**
+   * Convert numeric units/measures (km, kg, GB, ms, °C, fps, etc.) into spoken Persian.
+   * Default: true
+   */
+  expandUnits?: boolean;
+  /**
+   * Format Iranian phone numbers and leading-zero codes into spoken digit groups.
+   * Default: true
+   */
+  expandPhones?: boolean;
+  /**
+   * Expand Jalali/Gregorian dates and date ranges into spoken Persian.
+   * Default: true
+   */
+  expandDates?: boolean;
+  /**
+   * Expand spoken fractions (1/2, 3/4, 2/3) into Persian words.
+   * Default: true
+   */
+  expandFractions?: boolean;
+  /**
+   * Expand English suffix ordinals (1st, 2nd, 3rd) into Persian ordinals.
+   * Default: true
+   */
+  expandOrdinals?: boolean;
+  /**
+   * Expand numeric ratios (16:9, 4:3) into spoken Persian ("شانزده به نه").
+   * Default: true
+   */
+  expandRatios?: boolean;
   /**
    * Replace known English acronyms, tech terms, and brand names with Persian phonetic spellings.
    * Default: true
@@ -58,7 +143,16 @@ export interface TtsPrepareOptions {
 
 export interface ResolvedTtsPrepareOptions {
   glossary?: TtsGlossary;
+  profile: OutputProfile;
+  maxChars?: number;
+  disabledRules: ReadonlySet<string>;
   expandNumbers: boolean;
+  expandUnits: boolean;
+  expandPhones: boolean;
+  expandDates: boolean;
+  expandFractions: boolean;
+  expandOrdinals: boolean;
+  expandRatios: boolean;
   expandPhonetics: boolean;
   cleanProsody: boolean;
   maxClauseWords: number;
@@ -104,4 +198,12 @@ export interface TtsQualityReport {
   ready: boolean;
   summary: TtsQualitySummary;
   issues: TtsQualityIssue[];
+}
+
+export interface TtsPrepareResult {
+  text: string;
+  profile: OutputProfile;
+  chunks: string[];
+  changes: TtsChange[];
+  quality: TtsQualityReport;
 }

@@ -291,13 +291,35 @@ function splitLongSentence(sentence: string, maxClauseWords: number): string {
     }
   }
 
-  // Group every 2-3 clauses into a full sentence with period for breathing cadence
-  if (outputClauses.length >= 4) {
+  // Pack clauses into breath-friendly sentences so no sentence exceeds ~26 words
+  const maxSentenceWords = Math.max(26, maxClauseWords + 10);
+  const totalWords = outputClauses.reduce(
+    (acc, clause) => acc + clause.split(/\s+/).filter((w) => w.length > 0).length,
+    0,
+  );
+
+  if (totalWords > maxSentenceWords && outputClauses.length >= 2) {
     const sentences: string[] = [];
-    for (let i = 0; i < outputClauses.length; i += 2) {
-      const pair = outputClauses.slice(i, i + 2).join("، ");
-      const isLast = i + 2 >= outputClauses.length;
-      sentences.push(isLast ? `${pair}${terminal || "."}` : `${pair}.`);
+    let currentClauses: string[] = [];
+    let currentWords = 0;
+
+    for (let i = 0; i < outputClauses.length; i++) {
+      const clause = outputClauses[i] ?? "";
+      const wordsInClause = clause.split(/\s+/).filter((w) => w.length > 0).length;
+      const wouldExceed = currentClauses.length > 0 && currentWords + wordsInClause > maxSentenceWords;
+
+      if (wouldExceed) {
+        sentences.push(`${currentClauses.join("، ")}.`);
+        currentClauses = [clause];
+        currentWords = wordsInClause;
+      } else {
+        currentClauses.push(clause);
+        currentWords += wordsInClause;
+      }
+    }
+
+    if (currentClauses.length > 0) {
+      sentences.push(`${currentClauses.join("، ")}${terminal || "."}`);
     }
     return sentences.join(" ");
   }
@@ -319,7 +341,7 @@ export function shapeProsody(text: string, options: ProsodyShapeOptions): string
   // 2. Convert visual punctuation (semicolon, colon, em-dash, slash between words) into spoken pauses
   result = result.replace(/\s*[;؛]\s*/g, "، ");
   result = result.replace(/\s*:\s*\n+/g, ".\n");
-  result = result.replace(/\s*:\s*/g, "، ");
+  result = result.replace(/(?<![0-9\u06F0-\u06F9])\s*:\s*(?![0-9\u06F0-\u06F9])/g, "، ");
   result = result.replace(/\s*[—–]\s*/g, "، ");
   result = result.replace(/\s+-\s+/g, "، ");
   result = result.replace(/([\u0621-\u06CC])\s*\/\s*([\u0621-\u06CC])/g, "$1 یا $2");
