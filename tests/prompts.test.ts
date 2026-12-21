@@ -42,7 +42,7 @@ describe("Ravan skill prompts and SKILL.md verification", () => {
     const skillText = readFileSync(join(pkgRoot, "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
     assert.ok(skillText.startsWith("---\nname: ravan-persian-tts\n"));
 
-    const afterMatches = [...skillText.matchAll(/^- After:\s*`([^`]+)`$/gm)];
+    const afterMatches = [...skillText.matchAll(/^- After:\s*`?([^`\n]+?)`?$/gm)];
     assert.equal(afterMatches.length, 3, "Expected 3 After examples (casual, pro, conversational) in SKILL.md");
 
     for (const match of afterMatches) {
