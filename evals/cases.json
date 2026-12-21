@@ -151,6 +151,28 @@
         "Disambiguates مِهر vs مُهر, کِشت, مُلک, پُر, گِل",
         "Expands 15% and 24/7 with crisp broadcast sentence boundaries"
       ]
+    },
+    {
+      "id": "educational-02-units-ratios-fractions",
+      "mode": "educational",
+      "category": "units-ratios-and-fractions",
+      "input": "برای خروجی ویدیو با نسبت 16:9 و سرعت 60fps، حداقل 16GB حافظه و 3/4 فضای خالی لازم است و دمای سیستم باید زیر 75°C بماند.",
+      "target": "برایِ خروجیِ ویدیو با نسبتِ شانزده به نه و سرعتِ شصت فریم بر ثانیه، حداقل شانزده گیگابایت حافظه و سه‌چهارم فضایِ خالی لازم است. دمایِ سیستم هم باید زیرِ هفتاد و پنج درجهٔ سانتی‌گراد بماند.",
+      "checks": [
+        "Expands 16:9, 60fps, 16GB, 3/4, and 75°C",
+        "Splits into two clear articulated instructional sentences"
+      ]
+    },
+    {
+      "id": "commercial-02-date-range-phone",
+      "mode": "commercial",
+      "category": "date-range-and-phone-number",
+      "input": "جشنواره ویژه 1404/01/01 - 1404/01/15 با تخفیف 25% شروع شد! برای سفارش با 0912-345-6789 تماس بگیرید.",
+      "target": "جشنوارهٔ ویژه از یکم فروردینِ هزار و چهارصد و چهار، تا پانزدهم فروردینِ هزار و چهارصد و چهار، با بیست و پنج درصد تخفیف شروع شد. برایِ سفارش، با شمارهٔ صفر نهصد و دوازده، سیصد و چهل و پنج، شصت و هفت، هشتاد و نه تماس بگیرید.",
+      "checks": [
+        "Expands Jalali date range 1404/01/01 - 1404/01/15",
+        "Groups Iranian mobile 0912-345-6789 naturally into spoken Persian"
+      ]
     }
   ]
 }

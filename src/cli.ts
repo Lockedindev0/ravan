@@ -1,23 +1,37 @@
 #!/usr/bin/env node
 /**
- * Ravan CLI - 100% local, zero-API-key, zero-dependency Persian TTS and voiceover
- * preprocessor, readiness linter, prompt printer, skill installer, and stdio MCP server.
+ * Ravan CLI - 100% local, zero-API-key, zero-dependency Persian speech and narration
+ * preprocessor, readiness linter, explainability reporter, batch processor, prompt printer,
+ * skill installer, and stdio MCP server.
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, extname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { startMcpServer } from "./mcp/server.js";
 import { assembleTtsPrompt, listModes, resolvePackageRoot } from "./prompts.js";
 import {
+  OUTPUT_PROFILES,
   checkPersianTtsQuality,
+  isValidProfile,
+  listGlossaryPacks,
   loadGlossaryFile,
-  prepareTts,
+  loadGlossaryPacks,
+  prepareTtsDetailed,
+  type OutputProfile,
   type TtsGlossary,
   type TtsPrepareOptions,
 } from "./tts/index.js";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 const HELP_TEXT = `ravan v${VERSION}
 100% local, zero-API-key Persian (Farsi) TTS preprocessor, Agent Skill, and MCP server.
@@ -27,7 +41,7 @@ USAGE
   ravan <command> [options]
 
 COMMANDS
-  (default)   Run the local deterministic TTS preprocessor (numbers, dates, phonetics, prosody)
+  (default)   Run the local deterministic TTS preprocessor (numbers, dates, units, phonetics, prosody)
   check       Run the local TTS-readiness linter and print score + actionable fixes
   prompt      Print the pure Persian TTS System Prompt for copy-pasting into any AI tool
   init        Copy SKILL.md, .cursorrules, CLAUDE.md, or GEMINI.md into the current workspace
@@ -36,9 +50,25 @@ COMMANDS
 DEFAULT OPTIONS
   -f, --file <path>             Read input script from file (or pipe via stdin)
   -o, --output <path>           Write prepared narration script to file
+      --batch <dir>             Recursively process all .txt and .md files in a directory
+      --out-dir <dir>           Output directory for --batch mode (required with --batch)
+  -p, --profile <name>          Output profile: ${OUTPUT_PROFILES.join(" | ")} (default: plain)
+      --list-profiles           Print available output profiles and exit
+      --max-chars <num>         Smart chunking character cap per output segment
   -g, --glossary <path>         Custom JSON phonetic glossary ({ "term": "persian phonetic" })
+      --pack <names>            Built-in domain glossary packs (comma-separated: tech,finance,medical,sports)
+      --list-packs              Print available built-in glossary packs and exit
+      --explain                 Print applied rule changes alongside the prepared text
+      --json                    Print structured JSON result (text, profile, chunks, changes, quality)
+      --disable-rule <ids>      Comma-separated rule IDs to skip (e.g. numbers.phone,numbers.ratio)
       --max-clause-words <num>  Max words before inserting a breath pause (default: 16)
-      --no-numbers              Skip number/date/currency-to-words expansion
+      --no-numbers              Skip all number/date/unit/currency expansions
+      --no-units                Skip unit and measure expansion
+      --no-phones               Skip phone number and code expansion
+      --no-dates                Skip date and date-range expansion
+      --no-fractions            Skip fraction expansion
+      --no-ordinals             Skip English ordinal expansion
+      --no-ratios               Skip ratio expansion
       --no-phonetics            Skip English-to-Persian phonetic glossary expansion
       --no-prosody              Skip visual artifact stripping and breath-pause shaping
 
@@ -48,7 +78,10 @@ GLOBAL OPTIONS
 
 EXAMPLES
   ravan --file draft.md --output voiceover.txt
-  ravan --glossary glossary.json --file script.txt
+  ravan --profile ssml --file draft.txt
+  ravan --explain --pack tech --file draft.txt
+  ravan --max-chars 300 --json --file long-script.txt
+  ravan --batch ./scripts --out-dir ./prepared --profile muse
   ravan check --strict --file voiceover.txt
   ravan prompt --mode casual
   ravan init --target skill
@@ -101,6 +134,7 @@ Start the zero-dependency local stdio Model Context Protocol (MCP) server exposi
 };
 
 const SUBCOMMANDS = new Set(["check", "prompt", "init", "mcp"]);
+const BATCH_EXTENSIONS = new Set([".txt", ".md"]);
 
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) {
@@ -137,6 +171,85 @@ function writeOutput(text: string, outputPath?: string): void {
   process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
 }
 
+function collectBatchFiles(rootDir: string): string[] {
+  const results: string[] = [];
+
+  const walk = (dir: string): void => {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && BATCH_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
+        results.push(fullPath);
+      }
+    }
+  };
+
+  walk(rootDir);
+  return results.sort();
+}
+
+function runBatch(
+  inputDir: string,
+  outDir: string,
+  prepareOptions: TtsPrepareOptions,
+  jsonOutput: boolean,
+): void {
+  const resolvedInput = resolve(inputDir);
+  const resolvedOut = resolve(outDir);
+
+  if (!existsSync(resolvedInput) || !statSync(resolvedInput).isDirectory()) {
+    throw new Error(`Batch input directory not found: ${resolvedInput}`);
+  }
+
+  const files = collectBatchFiles(resolvedInput);
+  mkdirSync(resolvedOut, { recursive: true });
+
+  const processed: Array<{
+    input: string;
+    output: string;
+    chunks: number;
+    changes: number;
+    score: number;
+    ready: boolean;
+  }> = [];
+
+  for (const filePath of files) {
+    const rel = relative(resolvedInput, filePath);
+    const targetPath = join(resolvedOut, rel);
+    const content = readFileSync(filePath, "utf8");
+    const result = prepareTtsDetailed(content, prepareOptions);
+    mkdirSync(dirname(targetPath), { recursive: true });
+    writeFileSync(targetPath, result.text.endsWith("\n") ? result.text : `${result.text}\n`, "utf8");
+
+    processed.push({
+      input: filePath,
+      output: targetPath,
+      chunks: result.chunks.length,
+      changes: result.changes.length,
+      score: result.quality.score,
+      ready: result.quality.ready,
+    });
+  }
+
+  if (jsonOutput) {
+    process.stdout.write(
+      `${JSON.stringify({ inputDir: resolvedInput, outDir: resolvedOut, filesProcessed: processed.length, files: processed }, null, 2)}\n`,
+    );
+    return;
+  }
+
+  process.stdout.write(
+    `Processed ${processed.length} file(s) from ${resolvedInput} -> ${resolvedOut}\n`,
+  );
+  for (const item of processed) {
+    process.stdout.write(
+      `  ${relative(resolvedInput, item.input)} (score: ${item.score}/100, chunks: ${item.chunks}, changes: ${item.changes})\n`,
+    );
+  }
+}
+
 async function handlePrepareDefault(argv: string[]): Promise<void> {
   const parsed = parseArgs({
     args: argv,
@@ -146,9 +259,25 @@ async function handlePrepareDefault(argv: string[]): Promise<void> {
       version: { type: "boolean", short: "v" },
       file: { type: "string", short: "f" },
       output: { type: "string", short: "o" },
+      batch: { type: "string" },
+      "out-dir": { type: "string" },
+      profile: { type: "string", short: "p" },
+      "list-profiles": { type: "boolean" },
+      "max-chars": { type: "string" },
       glossary: { type: "string", short: "g" },
+      pack: { type: "string", multiple: true },
+      "list-packs": { type: "boolean" },
+      explain: { type: "boolean" },
+      json: { type: "boolean" },
+      "disable-rule": { type: "string", multiple: true },
       "max-clause-words": { type: "string" },
       "no-numbers": { type: "boolean" },
+      "no-units": { type: "boolean" },
+      "no-phones": { type: "boolean" },
+      "no-dates": { type: "boolean" },
+      "no-fractions": { type: "boolean" },
+      "no-ordinals": { type: "boolean" },
+      "no-ratios": { type: "boolean" },
       "no-phonetics": { type: "boolean" },
       "no-prosody": { type: "boolean" },
     },
@@ -162,12 +291,33 @@ async function handlePrepareDefault(argv: string[]): Promise<void> {
     process.stdout.write(`${VERSION}\n`);
     return;
   }
+  if (parsed.values["list-profiles"]) {
+    process.stdout.write(`${OUTPUT_PROFILES.join("\n")}\n`);
+    return;
+  }
+  if (parsed.values["list-packs"]) {
+    process.stdout.write(`${listGlossaryPacks().join("\n")}\n`);
+    return;
+  }
 
-  const input = await resolveInputText(parsed.values.file, parsed.positionals);
+  let profile: OutputProfile = "plain";
+  if (parsed.values.profile !== undefined) {
+    const rawProfile = parsed.values.profile.trim().toLowerCase();
+    if (!isValidProfile(rawProfile)) {
+      throw new Error(
+        `Unknown --profile "${parsed.values.profile}". Available profiles: ${OUTPUT_PROFILES.join(", ")}`,
+      );
+    }
+    profile = rawProfile;
+  }
 
-  let glossary: TtsGlossary | undefined;
-  if (parsed.values.glossary) {
-    glossary = loadGlossaryFile(parsed.values.glossary);
+  let maxChars: number | undefined;
+  if (parsed.values["max-chars"] !== undefined) {
+    const num = Number(parsed.values["max-chars"]);
+    if (!Number.isInteger(num) || num < 20) {
+      throw new Error("Invalid --max-chars value. Expected an integer >= 20.");
+    }
+    maxChars = num;
   }
 
   let maxClauseWords: number | undefined;
@@ -179,20 +329,79 @@ async function handlePrepareDefault(argv: string[]): Promise<void> {
     maxClauseWords = num;
   }
 
+  // Merge domain packs first, then custom --glossary file (custom overrides packs)
+  const mergedGlossary: TtsGlossary = {};
+  let hasGlossary = false;
+
+  if (parsed.values.pack && parsed.values.pack.length > 0) {
+    const packNames = parsed.values.pack.flatMap((entry) => entry.split(","));
+    Object.assign(mergedGlossary, loadGlossaryPacks(packNames));
+    hasGlossary = true;
+  }
+  if (parsed.values.glossary) {
+    Object.assign(mergedGlossary, loadGlossaryFile(parsed.values.glossary));
+    hasGlossary = true;
+  }
+
+  const disabledRules = (parsed.values["disable-rule"] ?? [])
+    .flatMap((entry) => entry.split(","))
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
+
   const prepareOptions: TtsPrepareOptions = {
+    profile,
+    disabledRules,
     expandNumbers: !parsed.values["no-numbers"],
+    expandUnits: !parsed.values["no-units"],
+    expandPhones: !parsed.values["no-phones"],
+    expandDates: !parsed.values["no-dates"],
+    expandFractions: !parsed.values["no-fractions"],
+    expandOrdinals: !parsed.values["no-ordinals"],
+    expandRatios: !parsed.values["no-ratios"],
     expandPhonetics: !parsed.values["no-phonetics"],
     cleanProsody: !parsed.values["no-prosody"],
   };
-  if (glossary !== undefined) {
-    prepareOptions.glossary = glossary;
+  if (hasGlossary) {
+    prepareOptions.glossary = mergedGlossary;
+  }
+  if (maxChars !== undefined) {
+    prepareOptions.maxChars = maxChars;
   }
   if (maxClauseWords !== undefined) {
     prepareOptions.maxClauseWords = maxClauseWords;
   }
 
-  const script = prepareTts(input, prepareOptions);
-  writeOutput(script, parsed.values.output);
+  if (parsed.values.batch) {
+    const outDir = parsed.values["out-dir"];
+    if (!outDir) {
+      throw new Error("Batch mode requires --out-dir <dir>.");
+    }
+    runBatch(parsed.values.batch, outDir, prepareOptions, Boolean(parsed.values.json));
+    return;
+  }
+
+  const input = await resolveInputText(parsed.values.file, parsed.positionals);
+  const result = prepareTtsDetailed(input, prepareOptions);
+
+  if (parsed.values.json) {
+    writeOutput(`${JSON.stringify(result, null, 2)}\n`, parsed.values.output);
+    return;
+  }
+
+  if (parsed.values.explain) {
+    const lines: string[] = [
+      result.text,
+      "",
+      `--- Explain (${result.changes.length} change(s), profile: ${result.profile}, chunks: ${result.chunks.length}, readiness: ${result.quality.score}/100) ---`,
+    ];
+    for (const change of result.changes) {
+      lines.push(`  [${change.ruleId}] "${change.before}" -> "${change.after}"`);
+    }
+    writeOutput(`${lines.join("\n")}\n`, parsed.values.output);
+    return;
+  }
+
+  writeOutput(result.text, parsed.values.output);
 }
 
 function handlePrompt(argv: string[]): void {
@@ -383,7 +592,6 @@ async function main(): Promise<void> {
     }
   }
 
-  // Default command: run local deterministic TTS preprocessor
   await handlePrepareDefault(args);
 }
 

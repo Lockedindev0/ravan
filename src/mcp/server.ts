@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Ravan MCP Server - 100% local, zero-API-key, zero-dependency Model Context Protocol
- * server over stdio exposing three Persian TTS & narration tools:
+ * server over stdio exposing three Persian speech & narration tools:
  * - prepare_persian_tts
  * - get_persian_tts_prompt
  * - check_persian_tts_quality
@@ -11,14 +11,18 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { assembleTtsPrompt, listModes } from "../prompts.js";
 import {
+  OUTPUT_PROFILES,
   checkPersianTtsQuality,
-  prepareTts,
+  isValidProfile,
+  listGlossaryPacks,
+  loadGlossaryPacks,
+  prepareTtsDetailed,
   type TtsGlossary,
   type TtsPrepareOptions,
 } from "../tts/index.js";
 
 const SERVER_NAME = "ravan";
-const SERVER_VERSION = "1.0.0";
+const SERVER_VERSION = "1.1.0";
 const DEFAULT_PROTOCOL_VERSION = "2024-11-05";
 
 export interface JsonRpcRequest {
@@ -47,11 +51,12 @@ interface McpToolDefinition {
 
 export function getToolDefinitions(): McpToolDefinition[] {
   const modes = listModes();
+  const packs = listGlossaryPacks();
   return [
     {
       name: "prepare_persian_tts",
       description:
-        "Locally and deterministically preprocess a Persian script for speech and narration across GPT, Claude, Gemini, Grok, Meta Muse, Cursor, and any AI agent with zero external API calls: converts numbers/decimals/percentages/currencies/dates to spoken Persian words, expands English tech/AI acronyms via phonetic glossary, fixes Arabic chars and ZWNJ boundaries, preserves diacritics and Ezafe markers, strips Markdown/URLs/emojis/hashtags, and shapes breath pauses.",
+        "Locally and deterministically preprocess a Persian script for speech and narration across GPT, Claude, Gemini, Grok, Meta Muse, Cursor, and any AI agent with zero external API calls: converts numbers/dates/units/phones/ratios/fractions/currencies to spoken Persian words, expands English acronyms via phonetic glossary or domain packs, fixes Arabic chars and ZWNJ boundaries, preserves diacritics and Ezafe markers, formats for destination profiles, and shapes breath pauses.",
       inputSchema: {
         type: "object",
         properties: {
@@ -63,6 +68,30 @@ export function getToolDefinitions(): McpToolDefinition[] {
             type: "object",
             description: "Optional deterministic TTS preprocessing flags.",
             properties: {
+              profile: {
+                type: "string",
+                enum: [...OUTPUT_PROFILES],
+                description: `Target output profile (${OUTPUT_PROFILES.join(", ")}; default: "plain").`,
+              },
+              maxChars: {
+                type: "integer",
+                minimum: 20,
+                description: "Optional maximum character cap per chunk.",
+              },
+              explain: {
+                type: "boolean",
+                description: "When true, return JSON with text, chunks, changes, and quality instead of plain text.",
+              },
+              packs: {
+                type: "array",
+                items: { type: "string", enum: packs.length > 0 ? packs : ["tech", "finance", "medical", "sports"] },
+                description: "Optional built-in domain glossary packs to merge (e.g. ['tech', 'finance']).",
+              },
+              disabledRules: {
+                type: "array",
+                items: { type: "string" },
+                description: "Optional rule IDs to skip (e.g. ['numbers.phone', 'numbers.ratio']).",
+              },
               glossary: {
                 type: "object",
                 additionalProperties: { type: "string" },
@@ -70,7 +99,31 @@ export function getToolDefinitions(): McpToolDefinition[] {
               },
               expandNumbers: {
                 type: "boolean",
-                description: "Convert numbers, decimals, percentages, currencies, and dates to spoken words (default: true).",
+                description: "Convert numbers, decimals, percentages, currencies, units, and dates to spoken words (default: true).",
+              },
+              expandUnits: {
+                type: "boolean",
+                description: "Convert numeric units/measures (km, kg, GB, ms, °C, fps) to Persian (default: true).",
+              },
+              expandPhones: {
+                type: "boolean",
+                description: "Format phone numbers and leading-zero codes into spoken groups (default: true).",
+              },
+              expandDates: {
+                type: "boolean",
+                description: "Expand Jalali/Gregorian dates and date ranges (default: true).",
+              },
+              expandFractions: {
+                type: "boolean",
+                description: "Expand fractions like 1/2 and 3/4 (default: true).",
+              },
+              expandOrdinals: {
+                type: "boolean",
+                description: "Expand English suffix ordinals like 1st, 2nd, 3rd (default: true).",
+              },
+              expandRatios: {
+                type: "boolean",
+                description: "Expand numeric ratios like 16:9 and 4:3 (default: true).",
               },
               expandPhonetics: {
                 type: "boolean",
@@ -148,26 +201,72 @@ export function getToolDefinitions(): McpToolDefinition[] {
   ];
 }
 
-function parseTtsOptions(raw: unknown): TtsPrepareOptions {
+function parseTtsOptions(raw: unknown): { options: TtsPrepareOptions; explain: boolean } {
   if (!raw || typeof raw !== "object") {
-    return {};
+    return { options: {}, explain: false };
   }
   const obj = raw as Record<string, unknown>;
   const opts: TtsPrepareOptions = {};
+  let explain = false;
+
+  if (obj["explain"] !== undefined) {
+    if (typeof obj["explain"] !== "boolean") {
+      throw new Error("Invalid options.explain value. Expected boolean.");
+    }
+    explain = obj["explain"];
+  }
+
+  if (obj["profile"] !== undefined) {
+    if (typeof obj["profile"] !== "string" || !isValidProfile(obj["profile"])) {
+      throw new Error(
+        `Invalid options.profile value. Expected one of: ${OUTPUT_PROFILES.join(", ")}.`,
+      );
+    }
+    opts.profile = obj["profile"];
+  }
+
+  if (obj["maxChars"] !== undefined) {
+    const num = obj["maxChars"];
+    if (typeof num !== "number" || !Number.isInteger(num) || num < 20) {
+      throw new Error("Invalid options.maxChars value. Expected integer >= 20.");
+    }
+    opts.maxChars = num;
+  }
+
+  if (obj["disabledRules"] !== undefined) {
+    if (!Array.isArray(obj["disabledRules"]) || obj["disabledRules"].some((r) => typeof r !== "string")) {
+      throw new Error("Invalid options.disabledRules value. Expected array of strings.");
+    }
+    opts.disabledRules = obj["disabledRules"] as string[];
+  }
+
+  const mergedGlossary: TtsGlossary = {};
+  let hasGlossary = false;
+
+  if (obj["packs"] !== undefined) {
+    if (!Array.isArray(obj["packs"]) || obj["packs"].some((p) => typeof p !== "string")) {
+      throw new Error("Invalid options.packs value. Expected array of pack names.");
+    }
+    Object.assign(mergedGlossary, loadGlossaryPacks(obj["packs"] as string[]));
+    hasGlossary = true;
+  }
 
   if (obj["glossary"] !== undefined) {
     const rawGlossary = obj["glossary"];
     if (!rawGlossary || typeof rawGlossary !== "object" || Array.isArray(rawGlossary)) {
       throw new Error("Invalid options.glossary value. Expected a flat string-to-string object.");
     }
-    const glossary: TtsGlossary = {};
     for (const [k, v] of Object.entries(rawGlossary as Record<string, unknown>)) {
       if (typeof v !== "string") {
         throw new Error(`Invalid options.glossary["${k}"]. Expected string.`);
       }
-      glossary[k] = v;
+      mergedGlossary[k] = v;
     }
-    opts.glossary = glossary;
+    hasGlossary = true;
+  }
+
+  if (hasGlossary) {
+    opts.glossary = mergedGlossary;
   }
 
   if (obj["maxClauseWords"] !== undefined) {
@@ -178,8 +277,19 @@ function parseTtsOptions(raw: unknown): TtsPrepareOptions {
     opts.maxClauseWords = num;
   }
 
-  const boolKeys: Array<Exclude<keyof TtsPrepareOptions, "glossary" | "maxClauseWords">> = [
+  const boolKeys: Array<
+    Exclude<
+      keyof TtsPrepareOptions,
+      "glossary" | "maxClauseWords" | "profile" | "maxChars" | "disabledRules"
+    >
+  > = [
     "expandNumbers",
+    "expandUnits",
+    "expandPhones",
+    "expandDates",
+    "expandFractions",
+    "expandOrdinals",
+    "expandRatios",
     "expandPhonetics",
     "cleanProsody",
     "stripEmojis",
@@ -197,7 +307,7 @@ function parseTtsOptions(raw: unknown): TtsPrepareOptions {
     }
   }
 
-  return opts;
+  return { options: opts, explain };
 }
 
 function executeTool(name: string, args: Record<string, unknown>): {
@@ -209,10 +319,15 @@ function executeTool(name: string, args: Record<string, unknown>): {
       if (typeof args["text"] !== "string") {
         throw new Error('Missing required string argument "text".');
       }
-      const options = parseTtsOptions(args["options"]);
-      const prepared = prepareTts(args["text"], options);
+      const { options, explain } = parseTtsOptions(args["options"]);
+      const result = prepareTtsDetailed(args["text"], options);
       return {
-        content: [{ type: "text", text: prepared }],
+        content: [
+          {
+            type: "text",
+            text: explain ? JSON.stringify(result, null, 2) : result.text,
+          },
+        ],
       };
     }
 
