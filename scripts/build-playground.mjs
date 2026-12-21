@@ -75,6 +75,12 @@ const dataModule = [
 ].join("\n");
 
 writeFileSync(join(dataOutDir, "bundle.js"), dataModule, "utf8");
+
+const socialPreviewSrc = join(rootDir, "assets", "social-preview.jpg");
+if (existsSync(socialPreviewSrc)) {
+  copyFileSync(socialPreviewSrc, join(playgroundDir, "social-preview.jpg"));
+}
+
 console.log(
   `Built static playground: ${BROWSER_FILES.length} core modules, ` +
     `${Object.keys(modePrompts).length} modes, ${Object.keys(glossaryPacks).length} glossary packs.`,

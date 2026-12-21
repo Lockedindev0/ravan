@@ -1,5 +1,7 @@
 **English** | [فارسی](README.fa.md)
 
+![Ravan — Local Persian Speech, Pronunciation & Narration Toolkit](assets/social-preview.jpg)
+
 [![CI](https://github.com/Lockedindev0/ravan/actions/workflows/ci.yml/badge.svg)](https://github.com/Lockedindev0/ravan/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 

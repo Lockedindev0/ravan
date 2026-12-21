@@ -6,6 +6,7 @@ dist/
 dist-tests/
 playground/core/
 playground/data/
+playground/social-preview.jpg
 coverage/
 *.tsbuildinfo
 
