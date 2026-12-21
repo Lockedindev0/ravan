@@ -1,80 +1,17 @@
 {
   "name": "ravan",
   "version": "1.1.0",
-  "description": "100% local, zero-API-key, zero-dependency Persian (Farsi) speech, pronunciation, and narration Agent Skill, CLI, and MCP server for GPT, Claude, Gemini, Grok, Meta Muse, Cursor, and any AI agent.",
+  "description": "Installable AI agent skill and local deterministic verifier for Persian (Farsi) narration and voiceover text.",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://github.com/Lockedindev0/ravan#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Lockedindev0/ravan.git"
-  },
-  "bugs": {
-    "url": "https://github.com/Lockedindev0/ravan/issues"
-  },
-  "keywords": [
-    "persian",
-    "farsi",
-    "tts",
-    "voiceover",
-    "narration",
-    "diacritics",
-    "ezafe",
-    "speech",
-    "agent-skill",
-    "chatgpt",
-    "claude",
-    "gemini",
-    "grok",
-    "meta-muse",
-    "cursor",
-    "mcp",
-    "offline"
-  ],
   "engines": {
     "node": ">=20.0.0"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    },
-    "./tts": {
-      "types": "./dist/tts/index.d.ts",
-      "import": "./dist/tts/index.js"
-    },
-    "./prompts": {
-      "types": "./dist/prompts.d.ts",
-      "import": "./dist/prompts.js"
-    }
-  },
-  "bin": {
-    "ravan": "./dist/cli.js",
-    "ravan-mcp": "./dist/mcp/server.js"
-  },
-  "files": [
-    "SKILL.md",
-    "dist",
-    "prompts",
-    "glossaries",
-    "integrations",
-    "README.md",
-    "README.fa.md",
-    "CHANGELOG.md",
-    "LICENSE"
-  ],
   "scripts": {
-    "prepare": "npm run build",
     "build": "tsc -p tsconfig.json",
     "build:tests": "tsc -p tsconfig.test.json",
-    "build:playground": "node scripts/build-playground.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "bench": "npm run build && node dist/bench.js --write",
-    "test": "npm run build && npm run build:playground && npm run build:tests && node scripts/run-tests.mjs",
-    "cli": "node dist/cli.js",
-    "mcp": "node dist/mcp/server.js"
+    "test": "npm run build && npm run build:tests && node -e \"const fs=require('fs'),cp=require('child_process');const f=fs.readdirSync('dist-tests/tests').filter(x=>x.endsWith('.test.js')).sort().map(x=>'dist-tests/tests/'+x);process.exit(cp.spawnSync(process.execPath,['--test',...f],{stdio:'inherit'}).status??1)\""
   },
   "dependencies": {},
   "devDependencies": {

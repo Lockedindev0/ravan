@@ -1,12 +1,11 @@
 /**
- * Pure, browser-safe English-to-Persian phonetic glossary for AI, engineering,
- * creator, and brand terminology in Persian TTS narration.
+ * Deterministic English-to-Persian phonetic map for common acronyms,
+ * tech terms, and brand names in Persian narration.
  */
 
-import type { TtsChange, TtsGlossary } from "./types.js";
+import type { TtsGlossary } from "./types.js";
 
 export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
-  // AI, LLMs, and agent platforms
   "Meta Muse": "مِتا میوز",
   "Muse 2": "میوزِ دو",
   "OpenAI": "اُپِن‌اِی‌آی",
@@ -51,8 +50,6 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "NPU": "اِن‌پی‌یو",
   "VRAM": "وی‌رَم",
   "RAM": "رَم",
-
-  // Software engineering, cloud, web, and protocols
   "UI/UX": "یوآی و یوایکس",
   "UX/UI": "یوایکس و یوآی",
   "CI/CD": "سی‌آی سی‌دی",
@@ -88,7 +85,6 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "SQL": "اِس‌کیواِل",
   "WebSocket": "وِب‌ساکِت",
   "gRPC": "جی‌آرپی‌سی",
-  "JSON-RPC": "جِیسون آرپی‌سی",
   "OAuth": "اُآث",
   "JWT": "جِی‌دَبیلیوتی",
   "APIs": "اِی‌پی‌آی‌ها",
@@ -121,14 +117,10 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "ROI": "آراُآی",
   "CTA": "سی‌تی‌اِی",
   "CTR": "سی‌تی‌آر",
-  "CPM": "سی‌پی‌اِم",
-  "RPM": "آرپی‌اِم",
   "CRM": "سی‌آراِم",
-  "ERP": "ای‌آرپی",
   "MVP": "اِم‌وی‌پی",
   "B2B": "بی‌توبی",
   "B2C": "بی‌توسی",
-  "Web3": "وِب تری",
   "VR": "وی‌آر",
   "AR": "اِی‌آر",
   "IoT": "آی‌اُ‌تی",
@@ -147,12 +139,6 @@ export const DEFAULT_PHONETIC_GLOSSARY: Readonly<TtsGlossary> = Object.freeze({
   "AWS": "اِی‌دَبیلیواِس",
   "GCP": "جی‌سی‌پی",
   "Azure": "آژور",
-
-  // Media, design, and creator platforms
-  "After Effects": "اَفتِر اِفِکتس",
-  "Premiere": "پریمیِر",
-  "Photoshop": "فتوشاپ",
-  "Blender": "بلِندِر",
   "YouTube": "یوتیوب",
   "Instagram": "اینستاگرام",
   "Telegram": "تلگرام",
@@ -169,15 +155,7 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * Replaces English acronyms, tech terms, and brand names using the built-in
- * glossary merged with any custom user entries (custom entries take precedence).
- */
-export function applyPhoneticGlossary(
-  text: string,
-  customGlossary?: TtsGlossary,
-  onChange?: (change: TtsChange) => void,
-): string {
+export function applyPhoneticGlossary(text: string, customGlossary?: TtsGlossary): string {
   const merged = new Map<string, { term: string; phonetic: string }>();
 
   for (const [term, phonetic] of Object.entries(DEFAULT_PHONETIC_GLOSSARY)) {
@@ -204,20 +182,8 @@ export function applyPhoneticGlossary(
     "gi",
   );
 
-  return text.replace(pattern, (matched, _group: string, offset: number) => {
+  return text.replace(pattern, (matched) => {
     const entry = merged.get(matched.toLowerCase());
-    if (!entry) {
-      return matched;
-    }
-    if (onChange && matched !== entry.phonetic) {
-      onChange({
-        ruleId: "phonetics.glossary",
-        before: matched,
-        after: entry.phonetic,
-        start: offset,
-        end: offset + matched.length,
-      });
-    }
-    return entry.phonetic;
+    return entry ? entry.phonetic : matched;
   });
 }

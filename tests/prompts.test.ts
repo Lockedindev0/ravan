@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+  NARRATION_MODES,
   assembleTtsPrompt,
   isValidMode,
   listModes,
@@ -10,74 +11,74 @@ import {
 } from "../src/prompts.js";
 import { checkPersianTtsQuality } from "../src/tts/index.js";
 
-describe("Ravan TTS prompt assembler", () => {
-  it("lists all seven narration modes", () => {
+const pkgRoot = resolvePackageRoot();
+
+describe("Ravan skill prompts and SKILL.md verification", () => {
+  it("ships only the three modes: casual, conversational, and pro", () => {
     const modes = listModes();
-    assert.deepEqual(modes, [
-      "casual",
-      "commercial",
-      "conversational",
-      "educational",
-      "news",
-      "pro",
-      "storytelling",
-    ]);
-    for (const mode of modes) {
-      assert.equal(isValidMode(mode), true);
-    }
+    assert.deepEqual(modes, ["casual", "conversational", "pro"]);
+    assert.deepEqual([...NARRATION_MODES].sort(), modes);
+    assert.equal(isValidMode("casual"), true);
+    assert.equal(isValidMode("pro"), true);
+    assert.equal(isValidMode("conversational"), true);
     assert.equal(isValidMode("nonexistent"), false);
   });
 
-  it("loads core.md alone when no mode is specified", () => {
-    const prompt = assembleTtsPrompt();
-    assert.ok(prompt.includes("Persian Speech, Pronunciation & TTS Narration Master Prompt"));
-    assert.ok(prompt.includes("Explicit Ezafe"));
-    assert.ok(!prompt.includes("# Narration Mode:"));
+  it("composes prompts/core.md with each mode and optional custom rules", () => {
+    const coreOnly = assembleTtsPrompt();
+    assert.ok(coreOnly.includes("Persian Speech, Pronunciation & TTS Narration Master Prompt"));
+    assert.ok(coreOnly.includes("Explicit Ezafe"));
+
+    for (const mode of NARRATION_MODES) {
+      const prompt = assembleTtsPrompt({ mode, customRules: 'Pronounce "Ravan" as "رَوان".' });
+      assert.ok(prompt.includes(`\`${mode}\``));
+      assert.ok(prompt.includes("رَوان"));
+    }
+
+    assert.throws(() => assembleTtsPrompt({ mode: "unknown" }), /Unknown narration mode/);
   });
 
-  it("composes core.md with any narration mode and injects custom rules", () => {
-    const prompt = assembleTtsPrompt({
-      mode: "storytelling",
-      customRules: 'Always pronounce "Ravan" as "رَوان".',
-    });
+  it("verifies every After example in SKILL.md passes checkPersianTtsQuality", () => {
+    const skillText = readFileSync(join(pkgRoot, "SKILL.md"), "utf8");
+    assert.ok(skillText.startsWith("---\nname: ravan-persian-tts\n"));
 
-    assert.ok(prompt.includes("Persian Speech, Pronunciation & TTS Narration Master Prompt"));
-    assert.ok(prompt.includes("Narration Mode: Storytelling & Cinema"));
-    assert.ok(prompt.includes("# Custom Pronunciation & Project Rules"));
-    assert.ok(prompt.includes("رَوان"));
-  });
+    const afterMatches = [...skillText.matchAll(/^- After:\s*`([^`]+)`$/gm)];
+    assert.equal(afterMatches.length, 3, "Expected 3 After examples (casual, pro, conversational) in SKILL.md");
 
-  it("throws a descriptive error for unknown or invalid mode names", () => {
-    assert.throws(() => assembleTtsPrompt({ mode: "unknown-mode" }), /Unknown narration mode/);
-    assert.throws(() => assembleTtsPrompt({ mode: "../escape" }), /Invalid narration mode/);
-  });
-
-  it("validates evals/cases.json Persian TTS benchmark fixtures across all seven modes", () => {
-    const evalsPath = join(resolvePackageRoot(), "evals", "cases.json");
-    const raw = JSON.parse(readFileSync(evalsPath, "utf8")) as {
-      cases: Array<{
-        id: string;
-        mode: string;
-        input: string;
-        target: string;
-        checks: string[];
-      }>;
-    };
-
-    assert.ok(raw.cases.length >= 13);
-    const seenModes = new Set<string>();
-
-    for (const item of raw.cases) {
-      assert.equal(isValidMode(item.mode), true, `Invalid mode on ${item.id}`);
-      seenModes.add(item.mode);
-      const report = checkPersianTtsQuality(item.target);
+    for (const match of afterMatches) {
+      const example = match[1] ?? "";
+      const report = checkPersianTtsQuality(example);
       assert.equal(
         report.ready,
         true,
-        `Eval target failed TTS quality lint for ${item.id}: ${JSON.stringify(report.issues)}`,
+        `SKILL.md example failed quality check: "${example}" -> ${JSON.stringify(report.issues)}`,
       );
     }
+  });
 
-    assert.equal(seenModes.size, 7, "Eval suite should cover all 7 narration modes");
+  it("enforces zero runtime dependencies and zero network calls in src/", () => {
+    const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+    };
+    assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
+
+    const walk = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          out.push(...walk(full));
+        } else if (entry.name.endsWith(".ts")) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+
+    for (const file of walk(join(pkgRoot, "src"))) {
+      const content = readFileSync(file, "utf8");
+      assert.equal(/\bfetch\s*\(/.test(content), false, `Unexpected fetch() in ${file}`);
+      assert.equal(/from\s+["']node:https?["']/.test(content), false, `Unexpected HTTP import in ${file}`);
+    }
   });
 });
