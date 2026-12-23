@@ -1,5 +1,9 @@
 export {
   DEFAULT_PHONETIC_GLOSSARY,
+  DIACRITIC_DENSITY_MIN_WORDS,
+  DIACRITIC_DENSITY_THRESHOLD,
+  ELEVENLABS_LATIN_BRAND_WHITELIST,
+  ELEVENLABS_V3_AUDIO_TAGS,
   applyPhoneticGlossary,
   checkPersianTtsQuality,
   decimalToPersianWords,
@@ -16,6 +20,8 @@ export {
 
 export type {
   ResolvedTtsPrepareOptions,
+  TtsCheckFormat,
+  TtsCheckOptions,
   TtsGlossary,
   TtsNarrationMode,
   TtsPrepareOptions,

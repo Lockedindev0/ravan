@@ -1,6 +1,6 @@
 {
   "name": "ravan",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Installable AI agent skill and local deterministic verifier for Persian (Farsi) narration and voiceover text.",
   "type": "module",
   "license": "MIT",

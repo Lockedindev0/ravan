@@ -317,9 +317,10 @@ function formatDateToPersian(year: number, month: number, day: number): string |
   const dayWords = ordinalToPersianWords(day);
   const yearWords = integerToPersianWords(year);
 
-  const monthWithEzafe =
-    monthName.endsWith("ه") || monthName.endsWith("ا") || monthName.endsWith("و")
-      ? `${monthName}\u0654`
+  const monthWithEzafe = monthName.endsWith("ه")
+    ? `${monthName}\u200Cی`
+    : monthName.endsWith("ا") || monthName.endsWith("و")
+      ? `${monthName}ی`
       : `${monthName}\u0650`;
 
   return `${dayWords} ${monthWithEzafe} ${yearWords}`;

@@ -6,6 +6,8 @@ import type { ResolvedTtsPrepareOptions, TtsPrepareOptions } from "./types.js";
 
 export type {
   ResolvedTtsPrepareOptions,
+  TtsCheckFormat,
+  TtsCheckOptions,
   TtsGlossary,
   TtsNarrationMode,
   TtsPrepareOptions,
@@ -25,7 +27,13 @@ export {
 export { expandUnitsToPersian } from "./units.js";
 export { DEFAULT_PHONETIC_GLOSSARY, applyPhoneticGlossary } from "./phonetics.js";
 export { shapeProsody, stripVisualArtifacts } from "./prosody.js";
-export { checkPersianTtsQuality } from "./quality.js";
+export {
+  DIACRITIC_DENSITY_MIN_WORDS,
+  DIACRITIC_DENSITY_THRESHOLD,
+  ELEVENLABS_LATIN_BRAND_WHITELIST,
+  ELEVENLABS_V3_AUDIO_TAGS,
+  checkPersianTtsQuality,
+} from "./quality.js";
 
 export function resolveTtsPrepareOptions(options?: TtsPrepareOptions): ResolvedTtsPrepareOptions {
   const resolved: ResolvedTtsPrepareOptions = {

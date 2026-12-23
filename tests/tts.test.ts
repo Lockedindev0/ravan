@@ -187,3 +187,159 @@ describe("prepareTts, checkPersianTtsQuality, and internal verification helper",
     }
   });
 });
+
+describe("v1.2 surgical diacritics, ElevenLabs formats, هٔ safety, and smart English", () => {
+  const GOLDEN_DEMO_BEFORE =
+    "در تاریخ 1405/09/29 هزینهٔ استفاده از API برای کاربران ChatGPT، 15% کمتر شد و به $50 رسید. در همین دور، ملک دستور داد زمین‌های کشت در سراسر ملک آباد شوند.";
+  const GOLDEN_DEMO_AFTER_PLAIN =
+    "در بیست و نهم آذر هزار و چهارصد و پنج، هزینه‌ی استفاده از ای‌پی‌آی برای کاربران چت‌جی‌پی‌تی پانزده درصد کمتر شد و به پنجاه دلار رسید. در همین دَور، مَلِک دستور داد زمین‌های کِشت در سراسر مُلک آباد شوند.";
+
+  it("1. flags a heavily vocalized Persian passage (12+ words) as over_diacritized without a clean score", () => {
+    const heavilyVocalized =
+      "اِمروز می‌خوام دَرباره‌یِ مُهم‌ترین نُکته‌یِ این ویدیو صُحبت کُنم که واقعاً کاربُردی هَست.";
+    const report = checkPersianTtsQuality(heavilyVocalized);
+
+    assert.ok(report.summary.overDiacritized >= 1);
+    assert.ok(report.issues.some((i) => i.category === "over_diacritized"));
+    assert.ok(report.score < 100, `Expected penalized score, got ${report.score}`);
+    assert.ok(report.score >= 70, `Expected graduated capped penalty, got ${report.score}`);
+  });
+
+  it("2. passes surgical passages with only true homograph marks (including golden demo) cleanly", () => {
+    const surgicalPro =
+      "در این دَور جدید، مَلِک دستور داد زمین‌های کِشت در سراسر مُلک آباد شوند. هدف این کار، پانزده درصد افزایش در بُرد نهایی بود.";
+    const proReport = checkPersianTtsQuality(surgicalPro);
+    assert.equal(proReport.summary.overDiacritized, 0);
+    assert.equal(proReport.ready, true);
+    assert.equal(proReport.score, 100);
+
+    const demoAfterReport = checkPersianTtsQuality(GOLDEN_DEMO_AFTER_PLAIN);
+    assert.equal(demoAfterReport.summary.overDiacritized, 0);
+    assert.equal(demoAfterReport.ready, true);
+    assert.equal(demoAfterReport.score, 100);
+
+    const demoBeforeReport = checkPersianTtsQuality(GOLDEN_DEMO_BEFORE);
+    assert.equal(demoBeforeReport.ready, false);
+    assert.ok(demoBeforeReport.summary.unexpandedNumbers >= 3);
+    assert.ok(demoBeforeReport.summary.rawEnglish >= 2);
+    assert.ok(demoBeforeReport.summary.hehHamza >= 1);
+  });
+
+  it("3. does not penalize a short homograph-dense sentence (< 12 words) by density alone", () => {
+    const shortDense = "در این دَور، مَلِک کِشت و مُلک و بُرد را دید.";
+    const report = checkPersianTtsQuality(shortDense);
+
+    assert.equal(report.summary.overDiacritized, 0);
+    assert.equal(report.ready, true);
+    assert.equal(report.score, 100);
+  });
+
+  it("4. passes valid elevenlabs-v3 Audio Tags in elevenlabs-v3 and flags them in plain format", () => {
+    const v3Text =
+      "[softly] در این دَور جدید، مَلِک دستور داد زمین‌های کِشت در سراسر مُلک آباد شوند. [pause] هدف این کار، پانزده درصد افزایش در بُرد نهایی بود.";
+
+    const v3Report = checkPersianTtsQuality(v3Text, { format: "elevenlabs-v3" });
+    assert.equal(v3Report.ready, true, `Unexpected v3 issues: ${JSON.stringify(v3Report.issues)}`);
+    assert.equal(v3Report.score, 100);
+    assert.equal(v3Report.summary.formatTags, 0);
+
+    const plainReport = checkPersianTtsQuality(v3Text, { format: "plain" });
+    assert.equal(plainReport.ready, false);
+    assert.ok(plainReport.summary.visualArtifacts >= 2);
+  });
+
+  it("5. validates elevenlabs-v2 <break> tags and rejects mismatched or out-of-range tags", () => {
+    const v2Text =
+      'در این دَور جدید، مَلِک دستور داد زمین‌های کِشت در سراسر مُلک آباد شوند. <break time="0.5s" /> هدف این کار، پانزده درصد افزایش در بُرد نهایی بود.';
+
+    const v2Report = checkPersianTtsQuality(v2Text, { format: "elevenlabs-v2" });
+    assert.equal(v2Report.ready, true, `Unexpected v2 issues: ${JSON.stringify(v2Report.issues)}`);
+    assert.equal(v2Report.score, 100);
+
+    // Bracketed Audio Tags must be flagged in elevenlabs-v2
+    const bracketInV2 = checkPersianTtsQuality(
+      "[softly] در این دَور جدید، مَلِک دستور داد زمین‌های کِشت آباد شوند.",
+      { format: "elevenlabs-v2" },
+    );
+    assert.equal(bracketInV2.ready, false);
+    assert.ok(bracketInV2.issues.some((i) => i.category === "format-tag" && i.severity === "error"));
+
+    // <break> tags must be flagged in elevenlabs-v3 and plain
+    const breakInV3 = checkPersianTtsQuality(v2Text, { format: "elevenlabs-v3" });
+    assert.equal(breakInV3.ready, false);
+    assert.ok(breakInV3.issues.some((i) => i.category === "format-tag" && i.severity === "error"));
+
+    const breakInPlain = checkPersianTtsQuality(v2Text, { format: "plain" });
+    assert.equal(breakInPlain.ready, false);
+    assert.ok(breakInPlain.summary.visualArtifacts >= 1);
+
+    // Out-of-range <break> duration must be flagged in elevenlabs-v2
+    const outOfRange = checkPersianTtsQuality(
+      'هدف این کار روشن بود. <break time="2.5s" /> نتیجه هم مشخص شد.',
+      { format: "elevenlabs-v2" },
+    );
+    assert.equal(outOfRange.ready, false);
+    assert.ok(outOfRange.issues.some((i) => i.category === "format-tag" && i.severity === "error"));
+  });
+
+  it("6. warns when more than 3 Audio Tags appear in a single paragraph in elevenlabs-v3", () => {
+    const tooManyTags =
+      "[softly] جمله اول آماده است. [pause] جمله دوم ادامه دارد. [sighs] جمله سوم هم هست. [excited] جمله چهارم پایان کار است.";
+    const report = checkPersianTtsQuality(tooManyTags, { format: "elevenlabs-v3" });
+
+    assert.ok(
+      report.issues.some((i) => i.category === "format-tag" && i.severity === "warning"),
+      `Expected format-tag warning, got: ${JSON.stringify(report.issues)}`,
+    );
+    assert.ok(report.score < 100);
+  });
+
+  it("7. flags heh-with-hamza (هٔ) without counting U+0654 in diacritic density, and passes ه‌ی", () => {
+    const withHehHamza = "هزینهٔ اشتراک و تجربهٔ کاربری و نکتهٔ اصلی این ویدیو خیلی روشن است.";
+    const badReport = checkPersianTtsQuality(withHehHamza);
+
+    assert.equal(badReport.ready, false);
+    assert.equal(badReport.summary.hehHamza, 3);
+    assert.equal(badReport.summary.overDiacritized, 0);
+    assert.ok(badReport.issues.every((i) => i.category !== "over_diacritized"));
+
+    const withHehYaa = "هزینه‌ی اشتراک و تجربه‌ی کاربری و نکته‌ی اصلی این ویدیو خیلی روشن است.";
+    const goodReport = checkPersianTtsQuality(withHehYaa);
+    assert.equal(goodReport.summary.hehHamza, 0);
+    assert.equal(goodReport.ready, true);
+    assert.equal(goodReport.score, 100);
+
+    // Deterministic unit and Gregorian date expansion must not introduce هٔ
+    assert.ok(!expandNumbersToPersian("دمای هوا 25°C در تاریخ 2026/05/10 بود.").includes("ه\u0654"));
+  });
+
+  it("8. allows whitelisted Latin brand names in ElevenLabs format while flagging acronyms and Latin+Persian suffixes", () => {
+    const v3WithBrand =
+      "در بیست و نهم آذر هزار و چهارصد و پنج، هزینه‌ی استفاده از ای‌پی‌آی برای کاربران ChatGPT پانزده درصد کمتر شد. [pause] در همین دَور، مَلِک دستور داد زمین‌های کِشت آباد شوند.";
+    const brandPass = checkPersianTtsQuality(v3WithBrand, { format: "elevenlabs-v3" });
+    assert.equal(brandPass.ready, true, `Unexpected issues: ${JSON.stringify(brandPass.issues)}`);
+    assert.equal(brandPass.summary.rawEnglish, 0);
+
+    // Raw acronym (API) must still be flagged in ElevenLabs format
+    const rawAcronym = checkPersianTtsQuality("هزینه‌ی استفاده از API برای کاربران ChatGPT کمتر شد.", {
+      format: "elevenlabs-v3",
+    });
+    assert.equal(rawAcronym.ready, false);
+    assert.equal(rawAcronym.summary.rawEnglish, 1);
+    assert.equal(rawAcronym.issues.find((i) => i.category === "raw-english")?.match, "API");
+
+    // Latin stem with Persian suffix (APIها, Dockerش) must be flagged in every format
+    for (const fmt of ["plain", "elevenlabs-v3", "elevenlabs-v2"] as const) {
+      const glued = checkPersianTtsQuality("کار با APIها و Dockerش خیلی ساده شده است.", { format: fmt });
+      assert.equal(glued.ready, false);
+      assert.ok(
+        glued.issues.some((i) => i.category === "raw-english" && i.match === "APIها"),
+        `Expected APIها flagged in ${fmt}`,
+      );
+      assert.ok(
+        glued.issues.some((i) => i.category === "raw-english" && i.match === "Dockerش"),
+        `Expected Dockerش flagged in ${fmt}`,
+      );
+    }
+  });
+});
