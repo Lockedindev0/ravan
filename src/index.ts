@@ -45,3 +45,24 @@ export type { AssembleTtsPromptOptions, NarrationMode } from "./prompts.js";
 
 export { normalizeCharacters, normalizeDigits, normalizeForTts, normalizeZwnj } from "./normalizer/index.js";
 export type { DigitMode } from "./normalizer/digits.js";
+
+export {
+  VERIFY_UNIT_TOKENS,
+  compareVerify,
+  foldVerifyCharacters,
+  formatVerifyReport,
+  normalizeForVerify,
+  smoothWordTimings,
+  verifyTokenStrings,
+} from "./verify/index.js";
+export type {
+  VerifyDiff,
+  VerifyDiffTier,
+  VerifyDiffType,
+  VerifyOptions,
+  VerifyReport,
+  VerifyToken,
+  VerifyTokenKind,
+  VerifyVerdict,
+  VerifyWordTiming,
+} from "./verify/index.js";

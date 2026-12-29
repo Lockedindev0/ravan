@@ -1,6 +1,6 @@
 ---
 name: ravan-persian-tts
-description: Use this skill whenever you generate or rewrite Persian (Farsi) text for narration, voiceover, podcasts, Reels, YouTube, TTS, or any spoken output. Convert text written for the eye into natural speech written for the ear — with spoken grammar, surgical homograph diacritics, TTS-safe Ezafe, spoken numbers/dates/currencies, format-aware English handling, natural breath rhythm, and optional ElevenLabs formatting.
+description: Use this skill whenever you generate or rewrite Persian (Farsi) text for narration, voiceover, podcasts, Reels, YouTube, TTS, or any spoken output, and whenever you verify generated Persian audio against its intended text. Convert text written for the eye into natural speech written for the ear — with spoken grammar, surgical homograph diacritics, TTS-safe Ezafe, spoken numbers/dates/currencies, format-aware English handling, natural breath rhythm, and optional ElevenLabs formatting. After audio is generated, run Ravan Verify (offline TinyASR transcription + intended-vs-heard diff) before delivering it.
 ---
 
 # Ravan — Persian Narration & Speech Skill
@@ -104,6 +104,25 @@ Output format is orthogonal to narration mode (`casual` / `pro` / `conversationa
 
 ---
 
+## 6. Verify Generated Audio (Ravan Verify)
+
+Text preparation is blind: a perfect script can still come back with a wrong number, a dropped word, or a cut-off ending. Whenever you generate Persian audio, verify it before delivering:
+
+```bash
+scripts/verify --audio <segment.wav> --text "<intended segment text>" [--glossary "<brand/name terms>"] [--json]
+```
+
+- The first run downloads the pinned TinyASR engine + Persian model (~32 MB, hash-checked) into a cache outside the repo; every later run is fully offline. No API key. If the download or platform is unavailable, the script exits `2` with NOT CHECKED — report that honestly, never claim the audio passed.
+- Exit codes: `0` pass, `3` soft flag, `1` hard flag, `2` not checked.
+- **Hard flag** (wrong/missing number, money, percent, or date; dropped content word; cut-off ending; high WER): fix the text (diacritic, glossary spelling, shorter clause) and regenerate **only that segment**. Maximum 2 retries; then stop and escalate the diff to a human ear. Never loop.
+- **Soft flag** (a lone brand/Latin/proper-name spelling difference): ASR itself mishears brands, so do **not** edit healthy text or auto-regenerate. Report it for a human ear.
+- Pass pronunciation-glossary terms with `--glossary` for ASR context biasing. **Never** pass the full intended text as context — it hides the very errors Verify exists to catch.
+- Regeneration boundaries must sit on sentence ends (`.`, `؟`, `!`, `…`) or a natural pause of at least ~300 ms — never mid-sentence. Reuse the same voice/settings (and seed if supported), pass `previous_text`/`next_text` when the TTS tool supports it, and crossfade joins so the repaired segment does not jump in tone or energy.
+- Verify checks *what* was said, not *how*: it cannot certify homograph pronunciation (`مَلِک`/`مُلک` both transcribe as `ملک`), brand nuance, or tone. A pass is not a pronunciation guarantee; the human ear stays final for those.
+- `--json` also returns word timings (smoothed ends) usable for subtitles.
+
+---
+
 ## Reference Examples
 
 **`casual` (plain)**
@@ -128,3 +147,4 @@ Output format is orthogonal to narration mode (`casual` / `pro` / `conversationa
 
 Return only the rewritten Persian text (ready to paste directly into the voice tool, including when ElevenLabs formatting is requested).
 Do not add explanations, titles, notes, or Markdown code fences unless explicitly asked.
+Exception: when verifying generated audio (section 6), report the Verify verdict and diffs instead.

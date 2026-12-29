@@ -1,0 +1,335 @@
+#!/usr/bin/env node
+/**
+ * Ravan Verify — offline audio quality control for Persian narration.
+ *
+ * Transcribes generated audio with Telegram TinyASR (WebAssembly build,
+ * pinned revision, hash-checked) and compares it with the intended text
+ * using the normalization/diff core in scripts/verify-core/ (generated from
+ * src/verify/). The engine + en-fa model (~32 MB) download once on first
+ * use into a cache outside the repo; every later run is fully offline.
+ * No API keys, no telemetry, no Rust/Python toolchain needed — Node >= 20.
+ *
+ * Usage:
+ *   scripts/verify --audio seg.wav --text "متن قصدشده" [--glossary "اسلاپ,هارنس"]
+ *   scripts/verify --audio seg.wav --text-file intended.txt [--json] [--offline]
+ *
+ * Exit codes: 0 pass, 3 soft flag (human ear decides), 1 hard flag
+ * (regenerate segment), 2 not checked (error — never a silent pass).
+ */
+
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { gunzipSync } from "node:zlib";
+import { compareVerify, formatVerifyReport } from "./verify-core/compare.js";
+
+// Pinned TinyASR revision (tested 2026-12-29). Any bump is a deliberate,
+// re-tested change — never a floating "latest" download.
+const ENGINE_COMMIT = "ded454fb883c967cbb970a866170ada4b7f85fc9";
+const MODEL_REPO_SHA = "72d3693c9cebc8e41cdcf687e4d3c7f7dab0c92e";
+const ASSETS = [
+  {
+    name: "tinyasr.wasm",
+    url: `https://raw.githubusercontent.com/dkaraush/tinyasr/${ENGINE_COMMIT}/web/tinyasr.wasm`,
+    sha256: "feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7",
+    gzip: false,
+  },
+  {
+    name: "en-fa.tzf",
+    url: `https://huggingface.co/TelegramMessenger/TinyASR/resolve/${MODEL_REPO_SHA}/models/en-fa.tzf.gz`,
+    sha256: "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411",
+    gzip: true,
+  },
+  {
+    name: "silero_vad.onnx",
+    url: `https://huggingface.co/TelegramMessenger/TinyASR/resolve/${MODEL_REPO_SHA}/models/silero_vad.onnx.gz`,
+    sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+    gzip: true,
+  },
+];
+
+function parseArgs(argv) {
+  const args = { json: false, offline: false, beam: 4 };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    const next = () => {
+      i += 1;
+      if (i >= argv.length) throw new Error(`Missing value for ${arg}`);
+      return argv[i];
+    };
+    if (arg === "--audio") args.audio = next();
+    else if (arg === "--text") args.text = next();
+    else if (arg === "--text-file") args.textFile = next();
+    else if (arg === "--glossary") args.glossary = next();
+    else if (arg === "--soft-tokens") args.softTokens = next();
+    else if (arg === "--cache-dir") args.cacheDir = next();
+    else if (arg === "--beam") args.beam = Number(next());
+    else if (arg === "--json") args.json = true;
+    else if (arg === "--offline") args.offline = true;
+    else if (arg === "-h" || arg === "--help") args.help = true;
+    else throw new Error(`Unknown argument: ${arg}`);
+  }
+  return args;
+}
+
+function defaultCacheDir() {
+  if (process.env.RAVAN_VERIFY_CACHE) return process.env.RAVAN_VERIFY_CACHE;
+  if (process.platform === "win32" && process.env.LOCALAPPDATA) {
+    return join(process.env.LOCALAPPDATA, "ravan-verify", "cache");
+  }
+  const base = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  return join(base, "ravan-verify");
+}
+
+function sha256(buffer) {
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+async function ensureAssets(cacheDir, offline) {
+  mkdirSync(cacheDir, { recursive: true });
+  const paths = {};
+  for (const asset of ASSETS) {
+    const dest = join(cacheDir, asset.name);
+    paths[asset.name] = dest;
+    if (existsSync(dest)) continue;
+    if (offline) {
+      throw new Error(
+        `Verify engine not in cache (${asset.name} missing) and --offline was given. ` +
+          "Run once online to download ~32 MB, or drop --offline.",
+      );
+    }
+    process.stderr.write(`Downloading ${asset.name} (first Verify use, ~32 MB total)...\n`);
+    const response = await fetch(asset.url, { redirect: "follow" });
+    if (!response.ok) {
+      throw new Error(`Download failed for ${asset.name}: HTTP ${response.status} ${asset.url}`);
+    }
+    const downloaded = Buffer.from(await response.arrayBuffer());
+    const digest = sha256(downloaded);
+    if (digest !== asset.sha256) {
+      throw new Error(
+        `Hash mismatch for ${asset.name}: expected ${asset.sha256}, got ${digest}. Refusing to run it.`,
+      );
+    }
+    const content = asset.gzip ? gunzipSync(downloaded) : downloaded;
+    const tmp = `${dest}.tmp-${process.pid}`;
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(tmp, content);
+    renameSync(tmp, dest);
+  }
+  return paths;
+}
+
+/** Decode a WAV file to 16 kHz mono Float32Array. */
+function decodeWav(buffer) {
+  if (buffer.toString("ascii", 0, 4) !== "RIFF" || buffer.toString("ascii", 8, 12) !== "WAVE") {
+    throw new Error("Not a WAV file");
+  }
+  let offset = 12;
+  let fmt = null;
+  let data = null;
+  while (offset + 8 <= buffer.length) {
+    const id = buffer.toString("ascii", offset, offset + 4);
+    const size = buffer.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    if (id === "fmt ") {
+      fmt = {
+        format: buffer.readUInt16LE(start),
+        channels: buffer.readUInt16LE(start + 2),
+        sampleRate: buffer.readUInt32LE(start + 4),
+        bitsPerSample: buffer.readUInt16LE(start + 14),
+      };
+    } else if (id === "data") {
+      data = buffer.subarray(start, start + size);
+    }
+    offset = start + size + (size % 2);
+  }
+  if (!fmt || !data) throw new Error("WAV file is missing fmt/data chunks");
+  const bytesPerSample = fmt.bitsPerSample / 8;
+  const frames = Math.floor(data.length / (bytesPerSample * fmt.channels));
+  const mono = new Float32Array(frames);
+  for (let frame = 0; frame < frames; frame += 1) {
+    let sum = 0;
+    for (let ch = 0; ch < fmt.channels; ch += 1) {
+      const pos = (frame * fmt.channels + ch) * bytesPerSample;
+      let sample;
+      if (fmt.format === 3) {
+        sample = fmt.bitsPerSample === 64 ? data.readDoubleLE(pos) : data.readFloatLE(pos);
+      } else if (fmt.bitsPerSample === 16) {
+        sample = data.readInt16LE(pos) / 32768;
+      } else if (fmt.bitsPerSample === 24) {
+        const v = data[pos] | (data[pos + 1] << 8) | (data[pos + 2] << 16);
+        sample = (v & 0x800000 ? v - 0x1000000 : v) / 8388608;
+      } else if (fmt.bitsPerSample === 32) {
+        sample = data.readInt32LE(pos) / 2147483648;
+      } else if (fmt.bitsPerSample === 8) {
+        sample = (data[pos] - 128) / 128;
+      } else {
+        throw new Error(`Unsupported WAV sample format: format=${fmt.format} bits=${fmt.bitsPerSample}`);
+      }
+      sum += sample;
+    }
+    mono[frame] = sum / fmt.channels;
+  }
+  if (fmt.sampleRate === 16000) return mono;
+  const ratio = fmt.sampleRate / 16000;
+  const outLength = Math.floor(frames / ratio);
+  const out = new Float32Array(outLength);
+  for (let i = 0; i < outLength; i += 1) {
+    const src = i * ratio;
+    const lo = Math.floor(src);
+    const hi = Math.min(lo + 1, frames - 1);
+    out[i] = mono[lo] + (mono[hi] - mono[lo]) * (src - lo);
+  }
+  return out;
+}
+
+function loadAudioPcm(path) {
+  const buffer = readFileSync(path);
+  try {
+    return decodeWav(buffer);
+  } catch (wavError) {
+    // Non-WAV (mp3/m4a/...): use ffmpeg when available, else fail honestly.
+    const result = spawnSync(
+      "ffmpeg",
+      ["-v", "error", "-i", path, "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
+      { maxBuffer: 512 * 1024 * 1024 },
+    );
+    if (result.status === 0 && result.stdout.length >= 4) {
+      const out = result.stdout;
+      return new Float32Array(out.buffer, out.byteOffset, Math.floor(out.length / 4));
+    }
+    throw new Error(
+      `Could not decode audio (${wavError.message}). ` +
+        "Provide a WAV file, or install ffmpeg for other formats.",
+    );
+  }
+}
+
+async function transcribe(paths, pcm, glossary, beam) {
+  const wasm = readFileSync(paths["tinyasr.wasm"]);
+  const model = readFileSync(paths["en-fa.tzf"]);
+  const vad = readFileSync(paths["silero_vad.onnx"]);
+  const { instance } = await WebAssembly.instantiate(wasm, {
+    env: { now: () => performance.now() / 1000 },
+  });
+  const x = instance.exports;
+  const mem = () => new Uint8Array(x.memory.buffer);
+  const readStr = (ptr) => {
+    const bytes = mem();
+    let end = ptr;
+    while (bytes[end]) end += 1;
+    return new TextDecoder().decode(bytes.subarray(ptr, end));
+  };
+  const put = (bytes) => {
+    const ptr = x.tinyasr_alloc(bytes.length);
+    mem().set(bytes, ptr);
+    return [ptr, bytes.length];
+  };
+  const putCStr = (text) => put(new TextEncoder().encode(`${text}\0`));
+
+  const err = x.tinyasr_alloc(512);
+  const a = put(model);
+  const v = put(vad);
+  mem()[err] = 0;
+  const models = x.tinyasr_load(a[0], a[1], v[0], v[1], err, 512);
+  const loadError = readStr(err);
+  x.tinyasr_dealloc(a[0], a[1]);
+  x.tinyasr_dealloc(v[0], v[1]);
+  if (!models) throw new Error(`TinyASR model load failed: ${loadError || "unknown error"}`);
+
+  const lang = putCStr("fa");
+  mem()[err] = 0;
+  const file = x.tinyasr_file_new(models, lang[0], beam, err, 512);
+  const fileError = readStr(err);
+  x.tinyasr_dealloc(lang[0], lang[1]);
+  if (!file) throw new Error(`TinyASR session failed: ${fileError || "unknown error"}`);
+
+  if (glossary && typeof x.tinyasr_file_set_context === "function") {
+    // Glossary terms only — never the full intended text (it hides errors).
+    const ctx = putCStr(glossary);
+    x.tinyasr_file_set_context(file, ctx[0], 0, 0, 0);
+    x.tinyasr_dealloc(ctx[0], ctx[1]);
+  }
+
+  const words = [];
+  const drain = () => {
+    for (let ptr = x.tinyasr_file_next(file); ptr; ptr = x.tinyasr_file_next(file)) {
+      words.push(...JSON.parse(readStr(ptr)));
+    }
+  };
+  for (let offset = 0; offset < pcm.length; offset += 80000) {
+    const chunk = pcm.subarray(offset, Math.min(offset + 80000, pcm.length));
+    const ptr = x.tinyasr_alloc(chunk.length * 4);
+    new Float32Array(x.memory.buffer, ptr, chunk.length).set(chunk);
+    x.tinyasr_file_push(file, ptr, chunk.length);
+    x.tinyasr_dealloc(ptr, chunk.length * 4);
+    drain();
+  }
+  x.tinyasr_file_finish(file);
+  drain();
+  x.tinyasr_file_free(file);
+  x.tinyasr_free(models);
+  x.tinyasr_dealloc(err, 512);
+  return words;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help || !args.audio || (!args.text && !args.textFile)) {
+    process.stderr.write(
+      "Usage: scripts/verify --audio <file.wav> (--text <intended> | --text-file <path>) " +
+        "[--glossary <terms>] [--soft-tokens <a,b>] [--cache-dir <dir>] [--offline] [--json]\n",
+    );
+    process.exitCode = args.help ? 0 : 2;
+    return;
+  }
+  const intended = args.textFile ? readFileSync(args.textFile, "utf8").trim() : args.text;
+  const cacheDir = args.cacheDir || defaultCacheDir();
+  const paths = await ensureAssets(cacheDir, args.offline);
+  const pcm = loadAudioPcm(args.audio);
+  const words = await transcribe(paths, pcm, args.glossary, args.beam);
+  const transcript = words.map((w) => w.text).join(" ");
+  const softTokens = args.softTokens
+    ? args.softTokens.split(",").map((t) => t.trim()).filter(Boolean)
+    : undefined;
+  const report = compareVerify(intended, transcript, { softTokens }, words);
+
+  if (args.json) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          checked: true,
+          verdict: report.verdict,
+          score: report.score,
+          wer: report.wer,
+          intended,
+          transcript,
+          diffs: report.diffs,
+          words: report.words,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } else {
+    process.stdout.write(`${formatVerifyReport(intended, transcript, report)}\n`);
+  }
+  process.exitCode = report.verdict === "pass" ? 0 : report.verdict === "soft" ? 3 : 1;
+}
+
+main().catch((error) => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (process.argv.includes("--json")) {
+    process.stdout.write(`${JSON.stringify({ checked: false, error: message }, null, 2)}\n`);
+  }
+  process.stderr.write(`Verify NOT CHECKED: ${message}\n`);
+  process.exitCode = 2;
+});

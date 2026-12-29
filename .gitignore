@@ -15,3 +15,7 @@ demo/
 Thumbs.db
 .vscode/
 .idea/
+.ravan-verify-cache/
+*.tzf
+*.onnx
+*.wasm
